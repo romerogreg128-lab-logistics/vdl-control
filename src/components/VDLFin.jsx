@@ -101,6 +101,28 @@ async function getNextRutaId() {
   return `RTA-${(nums.length > 0 ? Math.max(...nums) : 1000) + 1}`;
 }
 
+// Inserta rutas con IDs consecutivos en un solo insert: o se guardan todas o ninguna,
+// así un error a medio guardado ya no deja rutas sueltas que al reintentar se duplican.
+// Si otra sesión tomó los mismos IDs en ese instante, la BD lo rechaza (ID único,
+// supabase/rutas_id_unico.sql) y se reintenta con IDs nuevos.
+async function insertRutas(rows) {
+  for (let intento = 0; intento < 5; intento++) {
+    const first = parseInt((await getNextRutaId()).replace("RTA-", ""));
+    const { error } = await sb.from("rutas").insert(rows.map((r, i) => ({ ...r, id: `RTA-${first + i}` })));
+    if (!error) return;
+    if (error.code !== "23505" || !(error.details || "").includes("(id)")) throw error;
+  }
+  throw new Error("No se pudo asignar un ID único a la ruta. Intenta de nuevo.");
+}
+
+// Rutas ya guardadas en la BD con el mismo operador y cliente en esas fechas
+async function findRutasExistentes(fechas, operador, cliente_id) {
+  const { data, error } = await sb.from("rutas").select("id, fecha")
+    .in("fecha", fechas).eq("operador", operador).eq("cliente_id", cliente_id);
+  if (error) throw error;
+  return data || [];
+}
+
 // ─── SHARED STYLES ────────────────────────────────────────────────────────
 const inputStyle = {
   padding: "8px 12px", borderRadius: 10, border: "1px solid #E2E8E3",
@@ -1107,8 +1129,6 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes }
     if (bulkFechas.length === 0) { setErr("Agrega al menos una fecha"); return; }
     setLoading(true); setErr("");
     try {
-      const firstId = await getNextRutaId();
-      let counter = parseInt(firstId.replace("RTA-", ""));
       const basePayload = {
         cliente_id:   form.cliente_id,
         operador:     form.operador,
@@ -1117,11 +1137,17 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes }
         flete_siniva: form.flete_siniva ? parseFloat(form.flete_siniva) : null,
         flete_coniva: form.flete_coniva ? parseFloat(form.flete_coniva) : null,
       };
-      for (const fecha of bulkFechas) {
-        const { error } = await sb.from("rutas").insert({ id: `RTA-${counter}`, ...basePayload, fecha });
-        if (error) throw error;
-        counter++;
+      const yaExisten = new Set((await findRutasExistentes(bulkFechas, form.operador, form.cliente_id)).map(r => r.fecha));
+      const fechasNuevas = bulkFechas.filter(f => !yaExisten.has(f));
+      if (fechasNuevas.length === 0) {
+        setErr(`Todas las fechas ya tienen ruta de ${form.operador} con ${form.cliente_id}. No se guardó nada.`);
+        return;
       }
+      if (yaExisten.size > 0 && !window.confirm(
+        `Ya hay ruta de ${form.operador} con ${form.cliente_id} en: ${[...yaExisten].sort().join(", ")}.\n\n` +
+        `Esas fechas se omitirán para no duplicar. ¿Guardar las ${fechasNuevas.length} restantes?`
+      )) return;
+      await insertRutas(fechasNuevas.map(fecha => ({ ...basePayload, fecha })));
       await reload();
       cancelBulk();
     } catch (e) {
@@ -1149,9 +1175,14 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes }
         const { error } = await sb.from("rutas").update(payload).eq("id", editRow.id);
         if (error) throw error;
       } else {
-        const newId = await getNextRutaId();
-        const { error } = await sb.from("rutas").insert({ id: newId, ...payload });
-        if (error) throw error;
+        if (payload.fecha) {
+          const iguales = await findRutasExistentes([payload.fecha], payload.operador, payload.cliente_id);
+          if (iguales.length > 0 && !window.confirm(
+            `Ya existe ${iguales.map(r => r.id).join(", ")} de ${payload.operador} con ${payload.cliente_id} el ${payload.fecha}.\n\n` +
+            `¿Registrar otra ruta adicional ese mismo día?`
+          )) return;
+        }
+        await insertRutas([payload]);
       }
       await reload();
       cancel();
