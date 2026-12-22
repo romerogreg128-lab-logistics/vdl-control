@@ -761,7 +761,7 @@ const MOD_META = {
   maniobras:  { title: "Maniobras",  sub: "Servicio independiente cobrado al cliente · tarifa base $800 + IVA" },
   unidades:   { title: "Unidades",   sub: "Registro de vehículos de la flotilla" },
   bitacora:   { title: "Bitácora",   sub: "Quién cambió qué y cuándo, en todos los módulos" },
-  alertas:    { title: "Alertas",    sub: "Registros que requieren revisión · corrígelos aquí mismo" },
+  alertas:    { title: "Alertas",    sub: "Notas de lo que hay que revisar · cada una lleva directo al dato" },
   cuenta:     { title: "Mi cuenta",  sub: "Tu nombre y tu contraseña" },
 };
 
@@ -1135,7 +1135,7 @@ function ModOperadores({ data, reload, unidades }) {
 }
 
 // ─── MÓDULO RUTAS ─────────────────────────────────────────────────────────
-function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes }) {
+function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes, foco, onQuitarFoco }) {
   const EMPTY = { fecha: "", cliente_id: "", operador: "", unidad_id: "", flete: "", flete_siniva: "", flete_coniva: "", iva_pct: "16", ret_pct: "4", isr_pct: "1.25" };
 
   const calcConIva = (siniva, iva, ret, isr) => {
@@ -1273,7 +1273,9 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes }
   };
 
   const remove = async (r) => {
-    if (!window.confirm(`¿Eliminar ruta ${r.id}?`)) return;
+    // Si tiene gastos ligados, al borrarla quedarían sin viaje: se avisa antes
+    const { count } = await sb.from("gastos").select("id", { count: "exact", head: true }).eq("viaje_id", r.id);
+    if (!window.confirm(`¿Eliminar ruta ${r.id}?` + (count ? `\n\nTiene ${count} gasto(s) ligado(s), que quedarán sin viaje.` : ""))) return;
     try {
       const { error } = await sb.from("rutas").delete().eq("id", r.id);
       if (error) throw error;
@@ -1285,6 +1287,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes }
   const [fechaSort, setFechaSort] = useState("desc"); // "asc" | "desc"
   const rows       = useMemo(() => {
     let d = (data || []).filter(r => {
+      if (foco) return foco.ids.includes(r.id);
       if (!inRange(r.fecha, desde, hasta)) return false;
       if (filters.cliente_id && !(r.cliente_id || "").toLowerCase().includes(filters.cliente_id.toLowerCase())) return false;
       if (filters.operador   && !(r.operador   || "").toLowerCase().includes(filters.operador.toLowerCase()))   return false;
@@ -1300,7 +1303,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes }
       return (b.created_at || "").localeCompare(a.created_at || "");
     });
     return d;
-  }, [data, desde, hasta, filters, fechaSort]);
+  }, [data, desde, hasta, filters, fechaSort, foco]);
   const unidadSel  = form.unidad_id  ? (unidades || []).find(u => u.economico === form.unidad_id)  : null;
   const clienteSel = form.cliente_id ? (clientes  || []).find(c => c.nombre   === form.cliente_id) : null;
   const tarifaAct  = getTarifa(form.cliente_id, form.unidad_id);
@@ -1327,6 +1330,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes }
   return (
     <div>
       <div ref={topRef} />
+      <FocoBanner foco={foco} n={rows.length} onQuitar={onQuitarFoco} />
       <FormPanel visible={open} title={isEdit ? "Editar ruta" : "Nueva ruta — ID generado automáticamente"} isEdit={isEdit}>
         <ErrBanner msg={err} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -1623,7 +1627,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes }
 }
 
 // ─── MÓDULO GASTOS ────────────────────────────────────────────────────────
-function ModGastos({ data, reload, desde, hasta, rutas, operadores }) {
+function ModGastos({ data, reload, desde, hasta, rutas, operadores, foco, onQuitarFoco }) {
   const EMPTY = {
     monto: "", siniva: "", coniva: "", tipo_gasto: "", estatus_pago: "",
     fecha: "", viaje_id: "", operador: "", concepto: "", notas: "",
@@ -1733,6 +1737,7 @@ function ModGastos({ data, reload, desde, hasta, rutas, operadores }) {
   const [fechaSort, setFechaSort] = useState("desc");
   const rows    = useMemo(() => {
     let d = (data || []).filter(r => {
+      if (foco) return foco.ids.includes(r.id);
       if (!inRange(r.fecha, desde, hasta)) return false;
       if (filters.tipo_gasto   && r.tipo_gasto   !== filters.tipo_gasto)   return false;
       if (filters.estatus_pago && r.estatus_pago !== filters.estatus_pago) return false;
@@ -1748,7 +1753,7 @@ function ModGastos({ data, reload, desde, hasta, rutas, operadores }) {
       return (b.created_at || "").localeCompare(a.created_at || "");
     });
     return d;
-  }, [data, desde, hasta, filters, fechaSort]);
+  }, [data, desde, hasta, filters, fechaSort, foco]);
   const rutaSel = form.viaje_id ? (rutas || []).find(r => r.id === form.viaje_id) : null;
 
   // Contadores
@@ -1758,6 +1763,7 @@ function ModGastos({ data, reload, desde, hasta, rutas, operadores }) {
 
   return (
     <div>
+      <FocoBanner foco={foco} n={rows.length} onQuitar={onQuitarFoco} />
       <FilterBar filters={filters} setFilters={setFilters} options={[
         { key: "tipo_gasto",   label: "Tipo",     type: "select", choices: ["Nómina","Combustible","Impuesto","Gasolina","Estacionamiento","Caseta","Mantenimiento","Llantas","Otro"] },
         { key: "estatus_pago", label: "Estatus",  type: "select", choices: ["Pagado","Por pagar","En revisión"] },
@@ -2009,7 +2015,7 @@ function ModPrestamos({ data, reload }) {
 }
 
 // ─── MÓDULO INGRESOS ──────────────────────────────────────────────────────
-function ModIngresos({ data, reload, desde, hasta }) {
+function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
   const EMPTY = { factura: "", periodo: "", siniva: "", coniva: "", monto_cobrado: "", fcarga: "", fvence: "", estatus: "", notas: "", nar: "", fecha_pago: "", pdf_url: "", xml_url: "", tipo: "Factura", factura_ref: "", mes_corte: "" };
   // El campo mes_corte existe solo después de correr supabase/ingresos_mes_corte.sql
   const tieneMesCorte = (data || []).some(r => "mes_corte" in r);
@@ -2108,7 +2114,7 @@ function ModIngresos({ data, reload, desde, hasta }) {
   const [fechaSort, setFechaSort] = useState("desc");
 
   const rows = useMemo(() => {
-    let d = (data || []).filter(r => inRange(r.fcarga, desde, hasta));
+    let d = (data || []).filter(r => foco ? foco.ids.includes(r.id) : inRange(r.fcarga, desde, hasta));
     if (filters.estatus) d = d.filter(r => r.estatus === filters.estatus);
     if (filters.tipo)    d = d.filter(r => (r.tipo || "Factura") === filters.tipo);
     if (filters.factura) d = d.filter(r => (r.factura || "").toLowerCase().includes((filters.factura || "").toLowerCase()));
@@ -2116,10 +2122,11 @@ function ModIngresos({ data, reload, desde, hasta }) {
       ? (a.fcarga || "").localeCompare(b.fcarga || "")
       : (b.fcarga || "").localeCompare(a.fcarga || ""));
     return d;
-  }, [data, desde, hasta, filters, fechaSort]);
+  }, [data, desde, hasta, filters, fechaSort, foco]);
 
   return (
     <div>
+      <FocoBanner foco={foco} n={rows.length} onQuitar={onQuitarFoco} />
       <FilterBar
         filters={filters}
         setFilters={setFilters}
@@ -3054,7 +3061,7 @@ function calcAlertas({ estado, flujo, rutas, gastos, hoy, revisadas }) {
       detalle: "Te quedan menos de 15 centavos de cada peso facturado.", accion: { modulo: "resultados", label: "Ver estado de resultados" } });
 
   const faltan = cerr.slice(-3).filter(m => m.operado > 0 && m.operado - m.facturas > m.operado * 0.01)
-    .map(m => ({ clave: `falta-facturar:${m.corte}:${Math.round(m.operado - m.facturas)}`, corte: m.corte, operado: m.operado, facturas: m.facturas }))
+    .map(m => ({ clave: `falta-facturar:${m.corte}:${Math.round(m.operado - m.facturas)}`, corte: m.corte, operado: m.operado, facturas: m.facturas, ids: m.docs.map(d => d.id) }))
     .filter(g => !ok.has(g.clave));
   if (faltan.length)
     out.push({ id: "falta-facturar", nivel: "aviso", tipo: "falta-facturar", grupos: faltan,
@@ -3844,11 +3851,10 @@ function ModBitacora() {
 }
 
 // ─── MÓDULO ALERTAS ───────────────────────────────────────────────────────
-// Cada alerta con los registros que la causan, para corregirlos a mano. Nada se corrige solo:
-// cada acción pide confirmación y queda en la bitácora con el usuario que la hizo.
-function ModAlertas({ alertas, revisadas, revisadasFaltante, gastos, irA, recargar }) {
+// Notas de lo que hay que revisar. Cada nota lleva al módulo del dato mostrando solo esos
+// registros, para que una persona los valide y corrija ahí con los botones normales.
+function ModAlertas({ alertas, revisadas, revisadasFaltante, irA, recargar }) {
   const [ocupado, setOcupado] = useState(null);
-  const [fechas, setFechas] = useState({});
   const [abiertas, setAbiertas] = useState({});
   const n = v => parseFloat(v) || 0;
 
@@ -3858,146 +3864,42 @@ function ModAlertas({ alertas, revisadas, revisadasFaltante, gastos, irA, recarg
     catch (e) { alert(e.message || "No se pudo guardar"); }
     finally { setOcupado(null); }
   };
-  const ok = ({ error }) => { if (error) throw error; };
-
-  const marcarRevisada = (clave, nota) => correr(clave, async () => {
-    if (!window.confirm(`¿Marcar como revisado y correcto?\n\n${nota}\n\nLa alerta dejará de aparecer mientras estos registros no cambien.`)) return;
-    ok(await sb.from("alertas_revisadas").insert({ clave, nota }));
+  const validar = (clave, nota) => correr(clave, async () => {
+    if (!window.confirm(`¿Validar como correcto?\n\n${nota}\n\nLa nota dejará de aparecer mientras estos registros no cambien.`)) return;
+    const { error } = await sb.from("alertas_revisadas").insert({ clave, nota });
+    if (error) throw error;
     await recargar.revisadas();
   });
   const reabrir = (x) => correr(x.clave, async () => {
-    ok(await sb.from("alertas_revisadas").delete().eq("clave", x.clave));
+    const { error } = await sb.from("alertas_revisadas").delete().eq("clave", x.clave);
+    if (error) throw error;
     await recargar.revisadas();
   });
-  const borrarGasto = (g) => correr(g.id, async () => {
-    if (!window.confirm(`¿Eliminar este gasto?\n\n${g.fecha} · ${(g.concepto || "").trim()} · ${fmtEntero(n(g.monto))}${g.operador ? ` · ${g.operador}` : ""}`)) return;
-    ok(await sb.from("gastos").delete().eq("id", g.id));
-    await recargar.gastos();
-  });
-  // Al borrar una ruta repetida, sus gastos ligados pasan a la ruta que se queda
-  const borrarRuta = (r, grupo) => correr(r.id, async () => {
-    const queda = grupo.registros.find(x => x.id !== r.id);
-    const ligados = (gastos || []).filter(g => g.viaje_id === r.id).length;
-    if (!window.confirm(`¿Eliminar la ruta ${r.id}?\n\n${r.fecha} · ${r.operador} · ${r.cliente_id} · ${fmtEntero(n(r.flete_siniva || r.flete))}` +
-      (ligados ? `\n\nSus ${ligados} gasto(s) ligado(s) pasarán a la ruta ${queda.id}.` : ""))) return;
-    if (ligados) ok(await sb.from("gastos").update({ viaje_id: queda.id }).eq("viaje_id", r.id));
-    ok(await sb.from("rutas").delete().eq("id", r.id));
-    await Promise.all([recargar.rutas(), recargar.gastos()]);
-  });
-  const corregirFecha = (g) => correr(g.id, async () => {
-    const nueva = fechas[g.id];
-    if (!nueva) { alert("Escribe la fecha correcta"); return; }
-    if (!window.confirm(`¿Cambiar la fecha de este gasto?\n\n${(g.concepto || "").trim()} · ${fmtEntero(n(g.monto))}\n${g.fecha} → ${nueva}`)) return;
-    ok(await sb.from("gastos").update({ fecha: nueva }).eq("id", g.id));
-    await recargar.gastos();
-  });
-  const marcarPagada = (x) => correr(x.id, async () => {
-    const fecha = fechas[x.id];
-    if (!fecha) { alert("Escribe la fecha en que se cobró"); return; }
-    if (!window.confirm(`¿Marcar como pagada el ${fecha}?\n\n${(x.periodo || x.factura || "").trim()} · ${fmtEntero(n(x.coniva))}`)) return;
-    ok(await sb.from("ingresos").update({ estatus: "Pagado", fecha_pago: fecha }).eq("id", x.id));
-    await recargar.ingresos();
-  });
+
+  const MODULO = { gastos: "Gastos", rutas: "Rutas", ingresos: "Ingresos" };
+  // Cada nota: texto del enlace, módulo e ids a mostrar; con clave, se puede validar como correcta
+  const notasDe = (a) => {
+    if (a.tipo === "gastos-fecha") return a.items.map(g => ({ key: g.id, modulo: "gastos", ids: [g.id],
+      texto: <>Fecha <strong style={{ color: ROJO }}>{g.fecha || "vacía"}</strong> · {(g.concepto || "").trim() || "Sin concepto"} · {fmtEntero(n(g.monto))}</> }));
+    if (a.tipo === "gastos-duplicados") return a.grupos.map(g => { const x = g.registros[0]; return { key: g.clave, modulo: "gastos", ids: g.registros.map(r => r.id), clave: g.clave,
+      nota: `Gastos ${x.fecha} · ${(x.concepto || "").trim()} · ${fmtEntero(n(x.monto))} (${g.registros.length} iguales)`,
+      texto: <>{g.registros.length}× {(x.concepto || "").trim()} · {fmtEntero(n(x.monto))} · {x.fecha}{x.operador ? ` · ${x.operador}` : ""}</> }; });
+    if (a.tipo === "rutas-duplicadas") return a.grupos.map(g => { const x = g.registros[0]; return { key: g.clave, modulo: "rutas", ids: g.registros.map(r => r.id), clave: g.clave,
+      nota: `Rutas ${x.fecha} · ${x.operador} · ${x.cliente_id} · ${fmtEntero(n(x.flete_siniva || x.flete))} (${g.registros.length} iguales)`,
+      texto: <>{x.fecha} · {x.operador} · {x.cliente_id} · {fmtEntero(n(x.flete_siniva || x.flete))} · {g.registros.length} iguales ({g.registros.map(r => r.id).join(", ")})</> }; });
+    if (a.tipo === "facturas-vencidas") return a.items.map(x => ({ key: x.id, modulo: "ingresos", ids: [x.id],
+      texto: <>{(x.periodo || x.factura || "").trim()} · facturada el {x.fcarga} · {fmtEntero(n(x.coniva))}</> }));
+    if (a.tipo === "falta-facturar") return a.grupos.map(g => ({ key: g.clave, modulo: "ingresos", ids: g.ids, clave: g.clave,
+      nota: `Corte ${nombreCorte(g.corte)}: diferencia de ${fmtEntero(g.operado - g.facturas)} entre rutas y facturas`,
+      texto: <>Corte {nombreCorte(g.corte)}: operado {fmtEntero(g.operado)}, facturado {fmtEntero(g.facturas)} → faltan <strong>{fmtEntero(g.operado - g.facturas)}</strong> (ver sus facturas)</> }));
+    return [];
+  };
 
   const card = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: "16px 18px", marginBottom: 12 };
   const sub = { fontSize: 11, color: C.muted };
-  const fila = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13, flexWrap: "wrap" };
-  const boton = (color) => ({ fontSize: 12, fontWeight: 600, padding: "5px 12px", borderRadius: 8, cursor: "pointer", border: `1px solid ${color}`, background: "#FFFFFF", color });
-  const botonRevisado = (clave, nota) => revisadasFaltante ? null : (
-    <button disabled={!!ocupado} onClick={() => marcarRevisada(clave, nota)} style={boton(C.muted)}>No es error</button>
-  );
-  const fechaInput = (id, valor) => (
-    <input type="date" value={fechas[id] ?? valor ?? ""} onChange={e => setFechas(f => ({ ...f, [id]: e.target.value }))} style={{ ...inputStyle, width: 150, padding: "5px 8px" }} />
-  );
-  const MAX_GRUPOS = 8;
-
-  const cuerpo = (a) => {
-    if (a.tipo === "gastos-fecha") return a.items.map(g => {
-      const cap = (g.created_at || "").slice(0, 10);
-      const mismoDia = g.fecha && cap ? `${cap.slice(0, 4)}-${g.fecha.slice(5)}` : null;
-      return (
-        <div key={g.id} style={fila}>
-          <div style={{ minWidth: 220, flex: 1 }}>
-            <div>{(g.concepto || "").trim() || "Sin concepto"} · <strong>{fmtEntero(n(g.monto))}</strong></div>
-            <div style={sub}>Fecha capturada <strong style={{ color: ROJO }}>{g.fecha || "vacía"}</strong> · se capturó el {cap}{g.operador ? ` · ${g.operador}` : ""}</div>
-          </div>
-          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-            {mismoDia && <button onClick={() => setFechas(f => ({ ...f, [g.id]: mismoDia }))} style={boton(C.muted)}>Usar {mismoDia}</button>}
-            {fechaInput(g.id)}
-            <button disabled={!!ocupado} onClick={() => corregirFecha(g)} style={boton(C.greenStrong)}>{ocupado === g.id ? "Guardando..." : "Guardar fecha"}</button>
-          </div>
-        </div>
-      );
-    });
-    if (a.tipo === "facturas-vencidas") return a.items.map(x => (
-      <div key={x.id} style={fila}>
-        <div style={{ minWidth: 220, flex: 1 }}>
-          <div>{(x.periodo || x.factura || "").trim()} · <strong>{fmtEntero(n(x.coniva))}</strong></div>
-          <div style={sub}>Facturada el {x.fcarga} · {Math.round((new Date() - new Date(x.fcarga)) / 864e5)} días sin cobrar</div>
-        </div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={sub}>Si ya se cobró:</span>
-          {fechaInput(x.id)}
-          <button disabled={!!ocupado} onClick={() => marcarPagada(x)} style={boton(C.greenStrong)}>{ocupado === x.id ? "Guardando..." : "Marcar pagada"}</button>
-        </div>
-      </div>
-    ));
-    if (a.tipo === "falta-facturar") return a.grupos.map(g => (
-      <div key={g.clave} style={fila}>
-        <div style={{ minWidth: 220, flex: 1 }}>
-          <div>Corte {nombreCorte(g.corte)} ({rangoCorte(g.corte)}): faltan <strong>{fmtEntero(g.operado - g.facturas)}</strong></div>
-          <div style={sub}>Operado según rutas {fmtEntero(g.operado)} · facturado {fmtEntero(g.facturas)}. Revisa si falta emitir o capturar una factura, o si alguna ruta está de más.</div>
-        </div>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button onClick={() => irA("ingresos")} style={boton(C.greenStrong)}>Ir a Ingresos</button>
-          {botonRevisado(g.clave, `Corte ${nombreCorte(g.corte)}: diferencia de ${fmtEntero(g.operado - g.facturas)} entre rutas y facturas revisada`)}
-        </div>
-      </div>
-    ));
-    if (a.tipo === "rutas-duplicadas" || a.tipo === "gastos-duplicados") {
-      const esRuta = a.tipo === "rutas-duplicadas";
-      const visibles = abiertas[a.id] ? a.grupos : a.grupos.slice(0, MAX_GRUPOS);
-      return (
-        <>
-          {esRuta && a.grupos.some(g => g.registros[0].fecha >= "2025-11-01" && g.registros[0].fecha <= "2026-02-10") && (
-            <div style={{ fontSize: 12, color: "#92400E", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "6px 10px", margin: "6px 0" }}>
-              Del 1-nov-2025 al 10-feb-2026 el periodo se cuadró a mano contra el Excel: revisa contra el respaldo antes de borrar.
-            </div>
-          )}
-          {visibles.map(g => {
-            const r0 = g.registros[0];
-            const nota = esRuta
-              ? `Rutas ${r0.fecha} · ${r0.operador} · ${r0.cliente_id} · ${fmtEntero(n(r0.flete_siniva || r0.flete))} (${g.registros.length} iguales)`
-              : `Gastos ${r0.fecha} · ${(r0.concepto || "").trim()} · ${fmtEntero(n(r0.monto))} (${g.registros.length} iguales)`;
-            return (
-              <div key={g.clave} style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: "4px 12px", margin: "8px 0" }}>
-                {g.registros.map(x => (
-                  <div key={x.id} style={{ ...fila, borderBottom: "none" }}>
-                    <div style={{ minWidth: 220, flex: 1 }}>
-                      {esRuta
-                        ? <div><IdBadge id={x.id} /> {x.fecha} · {x.operador} · {x.cliente_id} · {x.unidad_id || "sin unidad"} · <strong>{fmtEntero(n(x.flete_siniva || x.flete))}</strong></div>
-                        : <div>{x.fecha} · {(x.concepto || "").trim()} · <strong>{fmtEntero(n(x.monto))}</strong>{x.operador ? ` · ${x.operador}` : ""}</div>}
-                      <div style={sub}>Capturado el {new Date(x.created_at).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
-                        {esRuta && (gastos || []).some(gg => gg.viaje_id === x.id) ? ` · ${(gastos || []).filter(gg => gg.viaje_id === x.id).length} gasto(s) ligado(s)` : ""}</div>
-                    </div>
-                    <button disabled={!!ocupado} onClick={() => esRuta ? borrarRuta(x, g) : borrarGasto(x)} style={boton(ROJO)}>{ocupado === x.id ? "Eliminando..." : "Eliminar este"}</button>
-                  </div>
-                ))}
-                <div style={{ display: "flex", justifyContent: "flex-end", padding: "4px 0 8px" }}>{botonRevisado(g.clave, nota)}</div>
-              </div>
-            );
-          })}
-          {a.grupos.length > MAX_GRUPOS && (
-            <button onClick={() => setAbiertas(s => ({ ...s, [a.id]: !s[a.id] }))} style={boton(C.muted)}>
-              {abiertas[a.id] ? "Ver menos" : `Ver los ${a.grupos.length} grupos`}
-            </button>
-          )}
-        </>
-      );
-    }
-    return null;
-  };
-
+  const enlace = { background: "none", border: "none", padding: 0, cursor: "pointer", color: "#1D4ED8", textDecoration: "underline", textAlign: "left", fontSize: 13, fontFamily: "inherit" };
+  const botonChico = { fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 8, cursor: "pointer", border: `1px solid ${C.border}`, background: "#FFFFFF", color: C.muted, flexShrink: 0 };
+  const MAX_NOTAS = 10;
   const criticas = alertas.filter(a => a.nivel === "critica").length;
   const avisos = alertas.filter(a => a.nivel === "aviso").length;
 
@@ -4005,48 +3907,77 @@ function ModAlertas({ alertas, revisadas, revisadasFaltante, gastos, irA, recarg
     <div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, marginBottom: 14 }}>
         <MiniKpi label="Críticas" value={criticas} sub="atender hoy" color={criticas ? ROJO : C.greenStrong} />
-        <MiniKpi label="Avisos" value={avisos} sub="revisar y corregir" color={avisos ? "#B45309" : C.greenStrong} />
-        <MiniKpi label="Revisadas como correctas" value={(revisadas || []).length} sub="ya no aparecen" />
+        <MiniKpi label="Avisos" value={avisos} sub="revisar y validar" color={avisos ? "#B45309" : C.greenStrong} />
+        <MiniKpi label="Validadas como correctas" value={(revisadas || []).length} sub="ya no aparecen" />
       </div>
       <div style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>
-        Corrige cada registro aquí mismo. Cada acción pide confirmación y queda en la Bitácora con tu nombre.
-        Si algo parece error pero es correcto (por ejemplo, dos pagos reales del mismo monto), márcalo con <strong>No es error</strong>.
+        Cada enlace abre el módulo donde está el dato, mostrando solo esos registros. Ahí se revisan y se corrigen con los botones de editar o eliminar.
+        Todo cambio queda en la Bitácora con el nombre de quien lo hizo.
       </div>
-      {revisadasFaltante && (
-        <div style={{ ...card, fontSize: 13, color: "#92400E", background: "#FFFBEB", borderColor: "#FDE68A" }}>
-          Para poder marcar alertas como revisadas falta crear la tabla en Supabase (supabase/alertas_revisadas.sql).
-        </div>
-      )}
       {alertas.length === 0 && <div style={{ ...card, fontSize: 14, color: C.greenStrong, fontWeight: 600 }}>✓ Sin alertas: todo en orden.</div>}
-      {alertas.map(a => (
-        <div key={a.id} style={{ ...card, borderLeft: `4px solid ${NIVEL_ALERTA[a.nivel].texto}` }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
+      {alertas.map(a => {
+        const notas = notasDe(a);
+        const visibles = abiertas[a.id] ? notas : notas.slice(0, MAX_NOTAS);
+        const modulo = notas[0]?.modulo;
+        return (
+          <div key={a.id} style={{ ...card, borderLeft: `4px solid ${NIVEL_ALERTA[a.nivel].texto}` }}>
             <div style={{ display: "flex", gap: 10 }}>
               <span style={{ fontSize: 15, lineHeight: "20px" }}>{NIVEL_ALERTA[a.nivel].icono}</span>
-              <div>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: NIVEL_ALERTA[a.nivel].texto }}>{a.titulo}</div>
                 <div style={{ fontSize: 12, color: "#4A5C52", marginTop: 2 }}>{a.detalle}</div>
+                {visibles.map(x => (
+                  <div key={x.key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}` }}>
+                    <button onClick={() => irA(x.modulo, x.ids, a.titulo)} style={enlace}>{x.texto} → {MODULO[x.modulo]}</button>
+                    {x.clave && !revisadasFaltante && (
+                      <button disabled={!!ocupado} onClick={() => validar(x.clave, x.nota)} style={botonChico}>{ocupado === x.clave ? "..." : "Validado, no es error"}</button>
+                    )}
+                  </div>
+                ))}
+                <div style={{ display: "flex", gap: 14, marginTop: 8, flexWrap: "wrap" }}>
+                  {notas.length > MAX_NOTAS && (
+                    <button onClick={() => setAbiertas(s => ({ ...s, [a.id]: !s[a.id] }))} style={enlace}>{abiertas[a.id] ? "Ver menos" : `Ver las ${notas.length} notas`}</button>
+                  )}
+                  {notas.length > 1 && modulo && (
+                    <button onClick={() => irA(modulo, notas.flatMap(x => x.ids), a.titulo)} style={enlace}>Ver todos en {MODULO[modulo]}</button>
+                  )}
+                  {a.accion && <button onClick={() => irA(a.accion.modulo)} style={enlace}>{a.accion.label}</button>}
+                </div>
               </div>
             </div>
-            {a.accion && <button onClick={() => irA(a.accion.modulo)} style={boton(C.greenStrong)}>{a.accion.label}</button>}
           </div>
-          {cuerpo(a)}
+        );
+      })}
+      {revisadasFaltante && (
+        <div style={{ ...card, fontSize: 12, color: "#92400E", background: "#FFFBEB", borderColor: "#FDE68A" }}>
+          Para poder validar notas como correctas falta crear la tabla en Supabase (supabase/alertas_revisadas.sql).
         </div>
-      ))}
+      )}
       {(revisadas || []).length > 0 && (
         <div style={card}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>Revisadas como correctas</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>Validadas como correctas</div>
           {[...revisadas].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "")).map(x => (
-            <div key={x.clave} style={fila}>
-              <div style={{ flex: 1, minWidth: 220 }}>
+            <div key={x.clave} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
+              <div style={{ minWidth: 0 }}>
                 <div>{x.nota || x.clave}</div>
                 <div style={sub}>{x.usuario || "—"} · {new Date(x.created_at).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}</div>
               </div>
-              <button disabled={!!ocupado} onClick={() => reabrir(x)} style={boton(C.muted)}>Reabrir</button>
+              <button disabled={!!ocupado} onClick={() => reabrir(x)} style={botonChico}>Reabrir</button>
             </div>
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// Aviso en Gastos, Rutas o Ingresos cuando se llegó desde una alerta: solo se ven esos registros
+function FocoBanner({ foco, n, onQuitar }) {
+  if (!foco) return null;
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 14px", marginBottom: 14, borderRadius: 12, background: "#FFFBEB", border: "1px solid #FDE68A", fontSize: 13, color: "#92400E" }}>
+      <span>⚠️ <strong>{foco.titulo}</strong> · mostrando {n} registro{n !== 1 ? "s" : ""} de la alerta. Edítalos o elimínalos con los botones de cada fila.</span>
+      <button onClick={onQuitar} style={{ fontSize: 12, fontWeight: 600, padding: "5px 12px", borderRadius: 8, border: "1px solid #F59E0B", background: "#FFFFFF", color: "#92400E", cursor: "pointer" }}>Ver todos</button>
     </div>
   );
 }
@@ -5576,6 +5507,10 @@ function useIsMobile(breakpoint = 768) {
 export default function VDLModulos({ onLogout, usuario, onUsuario }) {
   const nombreUsuario = usuario ? (usuario.nombre || usuario.email.split("@")[0]) : "";
   const [mod, setMod] = useState("dashboard");
+  // Ir a un módulo; con ids, el módulo muestra solo esos registros (se llega desde una alerta)
+  const [foco, setFoco] = useState(null);
+  const irA = (modulo, ids, titulo) => { setFoco(ids ? { modulo, ids, titulo } : null); setMod(modulo); };
+  const focoDe = (modulo) => foco?.modulo === modulo ? foco : null;
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const isMobile = useIsMobile(768);
@@ -5786,7 +5721,7 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
                   {group.label}
                 </div>
                 {group.ids.map(id => (
-                  <NavItem key={id} id={id} active={mod === id} onClick={() => { setMod(id); if (isMobile) setNavOpen(false); }}
+                  <NavItem key={id} id={id} active={mod === id} onClick={() => { setFoco(null); setMod(id); if (isMobile) setNavOpen(false); }}
                     badge={id === "alertas" ? pendientes.length : 0} badgeColor={pendientes.some(a => a.nivel === "critica") ? ROJO : undefined} />
                 ))}
               </div>
@@ -5949,18 +5884,17 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
 
         {/* MODULE CONTENT */}
         <div style={{ flex: 1, padding: "20px clamp(12px, 3vw, 28px)" }}>
-          {mod === "dashboard"  && <ModDashboard  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} prestamos={prestamos || []} estado={estadoG} flujo={flujoG} alertas={alertasG} irA={setMod} desde={desde} hasta={hasta} />}
+          {mod === "dashboard"  && <ModDashboard  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} prestamos={prestamos || []} estado={estadoG} flujo={flujoG} alertas={alertasG} irA={irA} desde={desde} hasta={hasta} />}
           {mod === "resultados" && <ModResultados ingresos={ingresos || []} gastos={gastos || []} prestamos={prestamos || []} rutas={rutas || []} maniobras={maniobras || []} movimientos={movimientos || []} movimientosFaltante={movimientosFaltante} reloadMovimientos={reloadMovimientos} desde={desde} hasta={hasta} />}
           {mod === "bitacora"   && <ModBitacora />}
-          {mod === "alertas"    && <ModAlertas alertas={alertasG} revisadas={revisadas} revisadasFaltante={revisadasFaltante} gastos={gastos || []} irA={setMod}
-                                    recargar={{ rutas: reloadRutas, gastos: reloadGastos, ingresos: reloadIngresos, revisadas: reloadRevisadas }} />}
+          {mod === "alertas"    && <ModAlertas alertas={alertasG} revisadas={revisadas} revisadasFaltante={revisadasFaltante} irA={irA} recargar={{ revisadas: reloadRevisadas }} />}
           {mod === "cuenta"     && <ModCuenta usuario={usuario} onNombre={nombre => onUsuario && onUsuario(u => ({ ...u, nombre }))} />}
           {mod === "consultas"  && <ModConsultas  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} />}
-          {mod === "ingresos"   && <ModIngresos   data={ingresos}   reload={reloadIngresos}   desde={desde} hasta={hasta} />}
-          {mod === "gastos"     && <ModGastos     data={gastos}     reload={reloadGastos}     desde={desde} hasta={hasta} rutas={rutas || []} operadores={operadores || []} />}
+          {mod === "ingresos"   && <ModIngresos   data={ingresos}   reload={reloadIngresos}   desde={desde} hasta={hasta} foco={focoDe("ingresos")} onQuitarFoco={() => setFoco(null)} />}
+          {mod === "gastos"     && <ModGastos     data={gastos}     reload={reloadGastos}     desde={desde} hasta={hasta} rutas={rutas || []} operadores={operadores || []} foco={focoDe("gastos")} onQuitarFoco={() => setFoco(null)} />}
           {mod === "clientes"   && <ModClientes   data={clientes}   reload={reloadClientes} />}
           {mod === "operadores" && <ModOperadores data={operadores} reload={reloadOperadores} unidades={unidades || []} />}
-          {mod === "rutas"      && <ModRutas      data={rutas}      reload={reloadRutas}      desde={desde} hasta={hasta} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} />}
+          {mod === "rutas"      && <ModRutas      data={rutas}      reload={reloadRutas}      desde={desde} hasta={hasta} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} foco={focoDe("rutas")} onQuitarFoco={() => setFoco(null)} />}
           {mod === "maniobras"  && <ModManiobras  data={maniobras}  reload={reloadManiobras}  desde={desde} hasta={hasta} clientes={clientes || []} operadores={operadores || []} tablaFaltante={maniobrasFaltante} />}
           {mod === "unidades"   && <ModUnidades   data={unidades}   reload={reloadUnidades} />}
           {mod === "prestamos"  && <ModPrestamos  data={prestamos}  reload={reloadPrestamos} />}
