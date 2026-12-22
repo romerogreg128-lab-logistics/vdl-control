@@ -26,13 +26,28 @@ export default function Login({ onLogin }) {
   return (
     <div style={{
       minHeight: "100vh",
-      background: "#0B1F17 url(/fondo-login.jpg) center / cover no-repeat",
+      position: "relative",
+      overflow: "hidden",
+      background: "#0B1F17",
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
       fontFamily: "'Inter', 'Segoe UI', sans-serif",
     }}>
+      {/* Fondo: la foto completa y, en los huecos que deje la pantalla, la misma foto difuminada */}
       <div style={{
+        position: "absolute", inset: 0,
+        background: "url(/fondo-login.jpg) center / cover no-repeat",
+        filter: "blur(24px) brightness(0.8)",
+        transform: "scale(1.1)",
+      }} />
+      <div style={{
+        position: "absolute", inset: 0,
+        background: "url(/fondo-login.jpg) center / contain no-repeat",
+      }} />
+
+      <div style={{
+        position: "relative",
         background: "#F5F7F4",
         borderRadius: 16,
         padding: "48px 40px",
