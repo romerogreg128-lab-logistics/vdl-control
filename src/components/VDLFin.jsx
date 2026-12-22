@@ -5258,7 +5258,45 @@ function useIsMobile(breakpoint = 768) {
 }
 
 // ─── ROOT COMPONENT ───────────────────────────────────────────────────────
-export default function VDLModulos({ onLogout }) {
+// Cada quien cambia su propia contraseña (las cuentas se crean con una temporal)
+function CambiarContrasena({ onClose }) {
+  const [nueva, setNueva] = useState("");
+  const [confirma, setConfirma] = useState("");
+  const [err, setErr] = useState("");
+  const [listo, setListo] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const guardar = async () => {
+    if (nueva.length < 8) { setErr("Usa al menos 8 caracteres"); return; }
+    if (nueva !== confirma) { setErr("Las contraseñas no coinciden"); return; }
+    setGuardando(true); setErr("");
+    const { error } = await sb.auth.updateUser({ password: nueva });
+    setGuardando(false);
+    if (error) setErr(error.message); else setListo(true);
+  };
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16 }}>
+      <div style={{ background: "#fff", borderRadius: 16, padding: 24, width: "100%", maxWidth: 360 }}>
+        <div style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 14 }}>Cambiar contraseña</div>
+        {listo ? (
+          <div style={{ fontSize: 13, color: C.greenStrong, marginBottom: 14 }}>✓ Contraseña actualizada. Úsala la próxima vez que entres.</div>
+        ) : (
+          <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
+            <Field label="Nueva contraseña"><Input type="password" autoComplete="new-password" value={nueva} onChange={e => setNueva(e.target.value)} /></Field>
+            <Field label="Confírmala"><Input type="password" autoComplete="new-password" value={confirma} onChange={e => setConfirma(e.target.value)} /></Field>
+            <ErrBanner msg={err} />
+          </div>
+        )}
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button onClick={onClose} style={{ padding: "8px 16px", borderRadius: 10, border: `1px solid ${C.border}`, background: "#fff", color: C.muted, fontSize: 13, cursor: "pointer" }}>{listo ? "Cerrar" : "Cancelar"}</button>
+          {!listo && <button onClick={guardar} disabled={guardando} style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: C.green, color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{guardando ? "Guardando..." : "Guardar"}</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function VDLModulos({ onLogout, usuario }) {
+  const [cambiarClave, setCambiarClave] = useState(false);
   const [mod, setMod] = useState("dashboard");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
@@ -5459,6 +5497,15 @@ export default function VDLModulos({ onLogout }) {
           </nav>
           <div style={{ padding: "12px 16px", borderTop: "1px solid rgba(255,255,255,0.08)", display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)" }}>VDL · Control Financiero</div>
+            {usuario && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <span title={usuario} style={{ fontSize: 11, color: "rgba(255,255,255,0.6)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{usuario}</span>
+                <button onClick={() => setCambiarClave(true)} style={{ flexShrink: 0, fontSize: 10.5, color: "rgba(255,255,255,0.55)", background: "transparent", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 6, padding: "3px 7px", cursor: "pointer" }}>
+                  Contraseña
+                </button>
+              </div>
+            )}
+            {cambiarClave && <CambiarContrasena onClose={() => setCambiarClave(false)} />}
             {onLogout && (
               <button
                 onClick={onLogout}

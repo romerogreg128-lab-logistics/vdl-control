@@ -1,28 +1,26 @@
 "use client";
 import { useState } from "react";
+import { supabase as sb } from "../lib/supabase/client";
 
-const USER = process.env.NEXT_PUBLIC_APP_USER || "admin";
-const PASS = process.env.NEXT_PUBLIC_APP_PASSWORD || "vdl2024";
-
+// Cada persona entra con su cuenta de Supabase: la base revisa la sesión
+// y la bitácora registra su correo en cada cambio
 export default function Login({ onLogin }) {
   const [usuario, setUsuario] = useState("");
   const [contrasena, setContrasena] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setLoading(true);
     setError("");
-
-    setTimeout(() => {
-      if (usuario === USER && contrasena === PASS) {
-        onLogin();
-      } else {
-        setError("Usuario o contraseña incorrectos.");
-      }
-      setLoading(false);
-    }, 400);
+    const { data, error } = await sb.auth.signInWithPassword({ email: usuario.trim(), password: contrasena });
+    setLoading(false);
+    if (error) {
+      setError(/invalid login credentials/i.test(error.message) ? "Correo o contraseña incorrectos." : error.message);
+      return;
+    }
+    onLogin(data.user.email);
   }
 
   return (
@@ -61,13 +59,13 @@ export default function Login({ onLogin }) {
 
         <form onSubmit={handleSubmit}>
           <label style={{ display: "block", marginBottom: 4, fontSize: 13, fontWeight: 600, color: "#2E4030" }}>
-            Usuario
+            Correo
           </label>
           <input
-            type="text"
+            type="email"
             value={usuario}
             onChange={e => setUsuario(e.target.value)}
-            autoComplete="username"
+            autoComplete="email"
             autoFocus
             required
             style={{
