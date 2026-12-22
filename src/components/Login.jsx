@@ -26,7 +26,7 @@ export default function Login({ onLogin }) {
   return (
     <div style={{
       minHeight: "100vh",
-      background: "#0B1F17",
+      background: "#0B1F17 url(/fondo-login.jpg) center / cover no-repeat",
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
