@@ -20,7 +20,7 @@ export default function Login({ onLogin }) {
       setError(/invalid login credentials/i.test(error.message) ? "Correo o contraseña incorrectos." : error.message);
       return;
     }
-    onLogin(data.user.email);
+    onLogin({ email: data.user.email, nombre: data.user.user_metadata?.nombre || "" });
   }
 
   return (

@@ -692,6 +692,8 @@ const NAV_ICONS = {
   maniobras:  <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="8" width="7" height="6" rx="1" stroke="currentColor" strokeWidth="1.4"/><path d="M12 14V3M12 3l-3 3M12 3l3 3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   prestamos:  <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="4" width="14" height="9" rx="2" stroke="currentColor" strokeWidth="1.4"/><path d="M1 7h14" stroke="currentColor" strokeWidth="1.4"/><circle cx="5" cy="10.5" r="1" fill="currentColor"/><path d="M8 10h3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
   bitacora:   <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="1.5" width="11" height="13" rx="1.5" stroke="currentColor" strokeWidth="1.4"/><path d="M5 5h6M5 8h6M5 11h3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/><circle cx="11.5" cy="11.5" r="2.2" fill="currentColor"/></svg>,
+  alertas:    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.8 14.5 13.5h-13L8 1.8Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/><path d="M8 6.5v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><circle cx="8" cy="11.5" r=".8" fill="currentColor"/></svg>,
+  cuenta:     <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5.5" r="3" stroke="currentColor" strokeWidth="1.4"/><path d="M2.5 14c0-2.6 2.5-4.5 5.5-4.5s5.5 1.9 5.5 4.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
 };
 
 
@@ -699,7 +701,8 @@ const NAV_GROUPS = [
   { label: "GENERAL",        ids: ["dashboard", "resultados", "consultas"] },
   { label: "CAPTURA",        ids: ["ingresos", "gastos", "prestamos"] },
   { label: "OPERACIONES",    ids: ["clientes", "operadores", "rutas", "maniobras"] },
-  { label: "CONFIGURACIÓN",  ids: ["unidades", "bitacora"] },
+  { label: "CONFIGURACIÓN",  ids: ["unidades"] },
+  { label: "ADMINISTRACIÓN", ids: ["alertas", "bitacora", "cuenta"] },
 ];
 
 const NAV_LABELS = {
@@ -715,9 +718,11 @@ const NAV_LABELS = {
   maniobras:  "Maniobras",
   unidades:   "Unidades",
   bitacora:   "Bitácora",
+  alertas:    "Alertas",
+  cuenta:     "Mi cuenta",
 };
 
-function NavItem({ id, active, onClick }) {
+function NavItem({ id, active, onClick, badge, badgeColor }) {
   return (
     <button onClick={onClick} style={{
       display: "flex", alignItems: "center", gap: 10,
@@ -736,6 +741,7 @@ function NavItem({ id, active, onClick }) {
     >
       <span style={{ flexShrink: 0, opacity: active ? 1 : 0.7 }}>{NAV_ICONS[id]}</span>
       <span>{NAV_LABELS[id]}</span>
+      {badge > 0 && <span style={{ marginLeft: "auto", minWidth: 20, padding: "1px 7px", borderRadius: 10, background: badgeColor || "#B45309", color: "#fff", fontSize: 11, fontWeight: 700, textAlign: "center" }}>{badge}</span>}
     </button>
   );
 }
@@ -755,6 +761,8 @@ const MOD_META = {
   maniobras:  { title: "Maniobras",  sub: "Servicio independiente cobrado al cliente · tarifa base $800 + IVA" },
   unidades:   { title: "Unidades",   sub: "Registro de vehículos de la flotilla" },
   bitacora:   { title: "Bitácora",   sub: "Quién cambió qué y cuándo, en todos los módulos" },
+  alertas:    { title: "Alertas",    sub: "Registros que requieren revisión · corrígelos aquí mismo" },
+  cuenta:     { title: "Mi cuenta",  sub: "Tu nombre y tu contraseña" },
 };
 
 
@@ -2996,9 +3004,12 @@ function calcAnalisis({ estado, flujo, ingresos, hoy }) {
 }
 
 // ─── ALERTAS ──────────────────────────────────────────────────────────────
-// Señales que ameritan atención, de la más grave a la menos grave
-function calcAlertas({ estado, flujo, rutas, gastos, hoy }) {
+// Señales que ameritan atención, de la más grave a la menos grave. Las que traen registros
+// (duplicados, fechas, facturas) se corrigen a mano en el módulo Alertas. Un grupo marcado como
+// revisado ("no es error") deja de aparecer mientras no cambie: su clave incluye los registros.
+function calcAlertas({ estado, flujo, rutas, gastos, hoy, revisadas }) {
   const n = v => parseFloat(v) || 0;
+  const ok = revisadas || new Set();
   const out = [];
   const cerr = estado.lista.filter(m => m.cerrado);
   const actual = estado.lista.find(m => m.enCurso);
@@ -3012,62 +3023,87 @@ function calcAlertas({ estado, flujo, rutas, gastos, hoy }) {
       .reduce((s, x) => s + (n(x.siniva) || n(x.monto)), 0);
     const atraso = ultimaRuta ? Math.round((new Date(hoy) - new Date(ultimaRuta)) / 864e5) : null;
     if (ultimaRuta && actual.operado < gastosHasta)
-      out.push({ nivel: "critica", titulo: `Corte ${nombreCorte(actual.corte)}: lo operado no cubre los gastos`,
-        detalle: `Hasta el ${ultimaRuta}: ${fmtEntero(actual.operado)} operado según rutas contra ${fmtEntero(gastosHasta)} de gastos.` });
+      out.push({ id: "corte-perdida", nivel: "critica", titulo: `Corte ${nombreCorte(actual.corte)}: lo operado no cubre los gastos`,
+        detalle: `Hasta el ${ultimaRuta}: ${fmtEntero(actual.operado)} operado según rutas contra ${fmtEntero(gastosHasta)} de gastos.`,
+        accion: { modulo: "gastos", label: "Revisar gastos" } });
     if (!ultimaRuta || atraso > 7)
-      out.push({ nivel: "aviso", titulo: ultimaRuta ? `Rutas del corte ${nombreCorte(actual.corte)} capturadas solo hasta el ${ultimaRuta}` : `Sin rutas capturadas en el corte ${nombreCorte(actual.corte)}`,
-        detalle: `Llevas ${fmtEntero(actual.gastos)} de gastos en el corte; sin las rutas al día no se sabe si se cubren.` });
+      out.push({ id: "rutas-atrasadas", nivel: "aviso", titulo: ultimaRuta ? `Rutas del corte ${nombreCorte(actual.corte)} capturadas solo hasta el ${ultimaRuta}` : `Sin rutas capturadas en el corte ${nombreCorte(actual.corte)}`,
+        detalle: `Llevas ${fmtEntero(actual.gastos)} de gastos en el corte; sin las rutas al día no se sabe si se cubren.`,
+        accion: { modulo: "rutas", label: "Capturar rutas" } });
     else if (actual.facturas < actual.gastos)
-      out.push({ nivel: "aviso", titulo: `Corte ${nombreCorte(actual.corte)}: llevas más gastos que facturas`,
-        detalle: `Gastos ${fmtEntero(actual.gastos)} y facturado ${fmtEntero(actual.facturas)}; según rutas faltan por facturar ${fmtEntero(actual.operado - actual.facturas)}.` });
+      out.push({ id: "corte-facturas", nivel: "aviso", titulo: `Corte ${nombreCorte(actual.corte)}: llevas más gastos que facturas`,
+        detalle: `Gastos ${fmtEntero(actual.gastos)} y facturado ${fmtEntero(actual.facturas)}; según rutas faltan por facturar ${fmtEntero(actual.operado - actual.facturas)}.`,
+        accion: { modulo: "ingresos", label: "Ir a Ingresos" } });
   }
-  cerr.slice(-3).filter(m => m.ingresos < m.gastos).forEach(m => out.push({ nivel: "critica",
+  cerr.slice(-3).filter(m => m.ingresos < m.gastos).forEach(m => out.push({ id: `perdida-${m.corte}`, nivel: "critica",
     titulo: `El corte ${nombreCorte(m.corte)} se facturó menos de lo que se gastó`,
-    detalle: `Facturado ${fmtEntero(m.ingresos)} contra ${fmtEntero(m.gastos)} de gastos: pérdida de ${fmtEntero(m.ingresos - m.gastos)} antes de impuesto.` }));
+    detalle: `Facturado ${fmtEntero(m.ingresos)} contra ${fmtEntero(m.gastos)} de gastos: pérdida de ${fmtEntero(m.ingresos - m.gastos)} antes de impuesto.`,
+    accion: { modulo: "resultados", label: "Ver estado de resultados" } }));
   if (flujo && flujo.caja < flujo.impPorPagar)
-    out.push({ nivel: "critica", titulo: "La caja no alcanza para los impuestos del 17",
-      detalle: `Caja calculada ${fmtEntero(flujo.caja)} contra ${fmtEntero(flujo.impPorPagar)} estimados de ISR e IVA.` });
+    out.push({ id: "caja-impuestos", nivel: "critica", titulo: "La caja no alcanza para los impuestos del 17",
+      detalle: `Caja calculada ${fmtEntero(flujo.caja)} contra ${fmtEntero(flujo.impPorPagar)} estimados de ISR e IVA.`,
+      accion: { modulo: "resultados", label: "Ver flujo de caja" } });
 
   const ult = cerr.slice(-3);
   if (ult.length === 3 && ult[0].margen > ult[1].margen && ult[1].margen > ult[2].margen)
-    out.push({ nivel: "aviso", titulo: "El margen neto bajó 3 cortes seguidos",
-      detalle: ult.map(m => `${nombreCorte(m.corte)} ${pctTxt(m.margen)}`).join(" → ") });
+    out.push({ id: "margen-bajando", nivel: "aviso", titulo: "El margen neto bajó 3 cortes seguidos",
+      detalle: ult.map(m => `${nombreCorte(m.corte)} ${pctTxt(m.margen)}`).join(" → "), accion: { modulo: "resultados", label: "Ver estado de resultados" } });
   const ultimo = cerr[cerr.length - 1];
   if (ultimo && ultimo.margen != null && ultimo.margen >= 0 && ultimo.margen < 0.15)
-    out.push({ nivel: "aviso", titulo: `Margen bajo en ${nombreCorte(ultimo.corte)}: ${pctTxt(ultimo.margen)}`,
-      detalle: "Te quedan menos de 15 centavos de cada peso facturado." });
-  cerr.slice(-3).filter(m => m.operado > 0 && m.operado - m.facturas > m.operado * 0.01).forEach(m => out.push({ nivel: "aviso",
-    titulo: `Falta facturar ${fmtEntero(m.operado - m.facturas)} del corte ${nombreCorte(m.corte)}`,
-    detalle: `Operado según rutas ${fmtEntero(m.operado)}, facturado ${fmtEntero(m.facturas)}.` }));
+    out.push({ id: "margen-bajo", nivel: "aviso", titulo: `Margen bajo en ${nombreCorte(ultimo.corte)}: ${pctTxt(ultimo.margen)}`,
+      detalle: "Te quedan menos de 15 centavos de cada peso facturado.", accion: { modulo: "resultados", label: "Ver estado de resultados" } });
+
+  const faltan = cerr.slice(-3).filter(m => m.operado > 0 && m.operado - m.facturas > m.operado * 0.01)
+    .map(m => ({ clave: `falta-facturar:${m.corte}:${Math.round(m.operado - m.facturas)}`, corte: m.corte, operado: m.operado, facturas: m.facturas }))
+    .filter(g => !ok.has(g.clave));
+  if (faltan.length)
+    out.push({ id: "falta-facturar", nivel: "aviso", tipo: "falta-facturar", grupos: faltan,
+      titulo: `Falta facturar ${fmtEntero(faltan.reduce((s, g) => s + g.operado - g.facturas, 0))} según rutas`,
+      detalle: faltan.map(g => `${nombreCorte(g.corte)}: operado ${fmtEntero(g.operado)}, facturado ${fmtEntero(g.facturas)}`).join(" · ") });
   if (estado.vencidas.length)
-    out.push({ nivel: "aviso", titulo: `${estado.vencidas.length} factura${estado.vencidas.length !== 1 ? "s" : ""} con más de 60 días sin cobrar`,
+    out.push({ id: "facturas-vencidas", nivel: "aviso", tipo: "facturas-vencidas", items: estado.vencidas,
+      titulo: `${estado.vencidas.length} factura${estado.vencidas.length !== 1 ? "s" : ""} con más de 60 días sin cobrar`,
       detalle: `${fmtEntero(estado.vencidas.reduce((s, x) => s + n(x.coniva), 0))} con IVA. La más antigua es del ${estado.vencidas.map(x => x.fcarga).sort()[0]}.` });
 
-  // Posibles capturas dobles: mismo día, operador, cliente, unidad y flete
-  const vistas = {};
-  (rutas || []).forEach(r => { const k = [r.fecha, r.operador, r.cliente_id, r.unidad_id || "", r.flete_siniva ?? r.flete ?? ""].join("|"); vistas[k] = (vistas[k] || 0) + 1; });
-  const rutasDobles = Object.values(vistas).filter(v => v > 1).reduce((s, v) => s + v - 1, 0);
-  if (rutasDobles) out.push({ nivel: "aviso", titulo: `${rutasDobles} ruta${rutasDobles !== 1 ? "s" : ""} posiblemente duplicada${rutasDobles !== 1 ? "s" : ""}`,
-    detalle: "Mismo día, operador, cliente, unidad y flete que otra ruta. Revísalas en Rutas." });
-  const gvistos = {};
-  (gastos || []).forEach(x => { const k = [x.fecha, (x.concepto || "").trim().toLowerCase(), n(x.monto), x.operador || "", x.tipo_gasto || ""].join("|"); (gvistos[k] ||= []).push(x); });
-  const gDobles = Object.values(gvistos).filter(v => v.length > 1);
-  if (gDobles.length) out.push({ nivel: "aviso", titulo: `${gDobles.reduce((s, v) => s + v.length - 1, 0)} gasto(s) posiblemente duplicado(s) por ${fmtEntero(gDobles.reduce((s, v) => s + (v.length - 1) * n(v[0].monto), 0))}`,
-    detalle: gDobles.sort((a, b) => n(b[0].monto) - n(a[0].monto)).slice(0, 3).map(v => `${v.length}× ${(v[0].concepto || "").trim().slice(0, 40)} ${fmtEntero(n(v[0].monto))} (${v[0].fecha})`).join(" · ") });
+  // Posibles capturas dobles: misma ruta (día, operador, cliente, unidad, flete) o mismo gasto
+  const agrupar = (lista, llave, prefijo) => {
+    const g = {};
+    (lista || []).forEach(x => (g[llave(x)] ||= []).push(x));
+    return Object.values(g).filter(v => v.length > 1)
+      .map(v => ({ clave: `${prefijo}:${v.map(x => x.id).sort().join(",")}`, registros: [...v].sort((a, b) => (a.created_at || "").localeCompare(b.created_at || "")) }))
+      .filter(gr => !ok.has(gr.clave));
+  };
+  const rutasDup = agrupar(rutas, r => [r.fecha, r.operador, r.cliente_id, r.unidad_id || "", r.flete_siniva ?? r.flete ?? ""].join("|"), "ruta-dup")
+    .sort((a, b) => (a.registros[0].fecha || "").localeCompare(b.registros[0].fecha || ""));
+  if (rutasDup.length) {
+    const extra = rutasDup.reduce((s, g) => s + g.registros.length - 1, 0);
+    out.push({ id: "rutas-duplicadas", nivel: "aviso", tipo: "rutas-duplicadas", grupos: rutasDup,
+      titulo: `${extra} ruta${extra !== 1 ? "s" : ""} posiblemente duplicada${extra !== 1 ? "s" : ""}`,
+      detalle: "Mismo día, operador, cliente, unidad y flete que otra ruta." });
+  }
+  const gastosDup = agrupar(gastos, x => [x.fecha, (x.concepto || "").trim().toLowerCase(), n(x.monto), x.operador || "", x.tipo_gasto || ""].join("|"), "gasto-dup")
+    .sort((a, b) => n(b.registros[0].monto) - n(a.registros[0].monto));
+  if (gastosDup.length) {
+    const extra = gastosDup.reduce((s, g) => s + g.registros.length - 1, 0);
+    out.push({ id: "gastos-duplicados", nivel: "aviso", tipo: "gastos-duplicados", grupos: gastosDup,
+      titulo: `${extra} gasto${extra !== 1 ? "s" : ""} posiblemente duplicado${extra !== 1 ? "s" : ""} por ${fmtEntero(gastosDup.reduce((s, g) => s + (g.registros.length - 1) * n(g.registros[0].monto), 0))}`,
+      detalle: "Mismo día, concepto, monto, operador y tipo que otro gasto." });
+  }
   if (estado.gastosFuera.length)
-    out.push({ nivel: "aviso", titulo: `${estado.gastosFuera.length} gasto(s) con fecha fuera de rango`,
-      detalle: `Suman ${fmtEntero(estado.gastosFuera.reduce((s, x) => s + n(x.monto), 0))} y no entran en resultados ni en caja. Corrige la fecha en Gastos.` });
+    out.push({ id: "gastos-fecha", nivel: "aviso", tipo: "gastos-fecha", items: estado.gastosFuera,
+      titulo: `${estado.gastosFuera.length} gasto${estado.gastosFuera.length !== 1 ? "s" : ""} con fecha fuera de rango`,
+      detalle: `Suman ${fmtEntero(estado.gastosFuera.reduce((s, x) => s + n(x.monto), 0))} y no entran en resultados ni en caja hasta corregir la fecha.` });
   if (estado.cobradoAnio > TOPE_RESICO)
-    out.push({ nivel: "aviso", titulo: `Cobrado en ${estado.year}: ${fmtEntero(estado.cobradoAnio)}, arriba del tope de RESICO`,
+    out.push({ id: "resico", nivel: "aviso", titulo: `Cobrado en ${estado.year}: ${fmtEntero(estado.cobradoAnio)}, arriba del tope de RESICO`,
       detalle: `El tope anual de RESICO persona física es ${fmtEntero(TOPE_RESICO)}. Revísalo con tu contador.` });
   (estado.recibidos || []).filter(p => p.estatus === "Activo" && p.fecha_pago).forEach(p => {
     const dias = Math.round((new Date(p.fecha_pago) - new Date(hoy)) / 864e5);
-    if (dias <= 15) out.push({ nivel: dias < 0 ? "critica" : "aviso", titulo: `Préstamo "${p.concepto || "sin concepto"}" ${dias < 0 ? `vencido hace ${-dias} días` : `vence en ${dias} días`}`,
-      detalle: `A pagar ${fmtEntero(n(p.monto_pago))} el ${p.fecha_pago}.` });
+    if (dias <= 15) out.push({ id: `prestamo-${p.id}`, nivel: dias < 0 ? "critica" : "aviso", titulo: `Préstamo "${p.concepto || "sin concepto"}" ${dias < 0 ? `vencido hace ${-dias} días` : `vence en ${dias} días`}`,
+      detalle: `A pagar ${fmtEntero(n(p.monto_pago))} el ${p.fecha_pago}.`, accion: { modulo: "prestamos", label: "Ir a Préstamos" } });
   });
   const otorgado = estado.otorgados.reduce((s, x) => s + n(x.monto), 0);
-  if (otorgado > 0.5) out.push({ nivel: "info", titulo: `${fmtEntero(otorgado)} prestados por la empresa, por recuperar`,
-    detalle: estado.otorgados.map(x => `${(x.concepto || "").trim()} ${fmtEntero(n(x.monto))}`).join(" · ") });
+  if (otorgado > 0.5) out.push({ id: "otorgados", nivel: "info", titulo: `${fmtEntero(otorgado)} prestados por la empresa, por recuperar`,
+    detalle: estado.otorgados.map(x => `${(x.concepto || "").trim()} ${fmtEntero(n(x.monto))}`).join(" · "), accion: { modulo: "gastos", label: "Ir a Gastos" } });
   const orden = { critica: 0, aviso: 1, info: 2 };
   return out.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
 }
@@ -3730,7 +3766,7 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
 // Quién cambió qué y cuándo, con el valor anterior y el nuevo. La escribe la base de datos
 // (supabase/bitacora.sql), así que registra los cambios hechos desde cualquier lugar.
 const ACCIONES = { INSERT: "Alta", UPDATE: "Cambio", DELETE: "Borrado" };
-const NOMBRE_TABLA = { rutas: "Rutas", gastos: "Gastos", ingresos: "Ingresos", prestamos: "Préstamos", clientes: "Clientes", operadores: "Operadores", unidades: "Unidades", maniobras: "Maniobras", movimientos_caja: "Movimientos de caja" };
+const NOMBRE_TABLA = { rutas: "Rutas", gastos: "Gastos", ingresos: "Ingresos", prestamos: "Préstamos", clientes: "Clientes", operadores: "Operadores", unidades: "Unidades", maniobras: "Maniobras", movimientos_caja: "Movimientos de caja", alertas_revisadas: "Alertas revisadas" };
 const CAMPOS_RESUMEN = ["fecha", "concepto", "factura", "periodo", "nombre", "operador", "cliente_id", "monto", "siniva", "flete_siniva", "tipo_gasto", "tipo", "estatus"];
 const LOTE_BITACORA = 300;
 
@@ -3803,6 +3839,283 @@ function ModBitacora() {
           Cargar cambios anteriores
         </button>
       )}
+    </div>
+  );
+}
+
+// ─── MÓDULO ALERTAS ───────────────────────────────────────────────────────
+// Cada alerta con los registros que la causan, para corregirlos a mano. Nada se corrige solo:
+// cada acción pide confirmación y queda en la bitácora con el usuario que la hizo.
+function ModAlertas({ alertas, revisadas, revisadasFaltante, gastos, irA, recargar }) {
+  const [ocupado, setOcupado] = useState(null);
+  const [fechas, setFechas] = useState({});
+  const [abiertas, setAbiertas] = useState({});
+  const n = v => parseFloat(v) || 0;
+
+  const correr = async (clave, fn) => {
+    setOcupado(clave);
+    try { await fn(); }
+    catch (e) { alert(e.message || "No se pudo guardar"); }
+    finally { setOcupado(null); }
+  };
+  const ok = ({ error }) => { if (error) throw error; };
+
+  const marcarRevisada = (clave, nota) => correr(clave, async () => {
+    if (!window.confirm(`¿Marcar como revisado y correcto?\n\n${nota}\n\nLa alerta dejará de aparecer mientras estos registros no cambien.`)) return;
+    ok(await sb.from("alertas_revisadas").insert({ clave, nota }));
+    await recargar.revisadas();
+  });
+  const reabrir = (x) => correr(x.clave, async () => {
+    ok(await sb.from("alertas_revisadas").delete().eq("clave", x.clave));
+    await recargar.revisadas();
+  });
+  const borrarGasto = (g) => correr(g.id, async () => {
+    if (!window.confirm(`¿Eliminar este gasto?\n\n${g.fecha} · ${(g.concepto || "").trim()} · ${fmtEntero(n(g.monto))}${g.operador ? ` · ${g.operador}` : ""}`)) return;
+    ok(await sb.from("gastos").delete().eq("id", g.id));
+    await recargar.gastos();
+  });
+  // Al borrar una ruta repetida, sus gastos ligados pasan a la ruta que se queda
+  const borrarRuta = (r, grupo) => correr(r.id, async () => {
+    const queda = grupo.registros.find(x => x.id !== r.id);
+    const ligados = (gastos || []).filter(g => g.viaje_id === r.id).length;
+    if (!window.confirm(`¿Eliminar la ruta ${r.id}?\n\n${r.fecha} · ${r.operador} · ${r.cliente_id} · ${fmtEntero(n(r.flete_siniva || r.flete))}` +
+      (ligados ? `\n\nSus ${ligados} gasto(s) ligado(s) pasarán a la ruta ${queda.id}.` : ""))) return;
+    if (ligados) ok(await sb.from("gastos").update({ viaje_id: queda.id }).eq("viaje_id", r.id));
+    ok(await sb.from("rutas").delete().eq("id", r.id));
+    await Promise.all([recargar.rutas(), recargar.gastos()]);
+  });
+  const corregirFecha = (g) => correr(g.id, async () => {
+    const nueva = fechas[g.id];
+    if (!nueva) { alert("Escribe la fecha correcta"); return; }
+    if (!window.confirm(`¿Cambiar la fecha de este gasto?\n\n${(g.concepto || "").trim()} · ${fmtEntero(n(g.monto))}\n${g.fecha} → ${nueva}`)) return;
+    ok(await sb.from("gastos").update({ fecha: nueva }).eq("id", g.id));
+    await recargar.gastos();
+  });
+  const marcarPagada = (x) => correr(x.id, async () => {
+    const fecha = fechas[x.id];
+    if (!fecha) { alert("Escribe la fecha en que se cobró"); return; }
+    if (!window.confirm(`¿Marcar como pagada el ${fecha}?\n\n${(x.periodo || x.factura || "").trim()} · ${fmtEntero(n(x.coniva))}`)) return;
+    ok(await sb.from("ingresos").update({ estatus: "Pagado", fecha_pago: fecha }).eq("id", x.id));
+    await recargar.ingresos();
+  });
+
+  const card = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: "16px 18px", marginBottom: 12 };
+  const sub = { fontSize: 11, color: C.muted };
+  const fila = { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13, flexWrap: "wrap" };
+  const boton = (color) => ({ fontSize: 12, fontWeight: 600, padding: "5px 12px", borderRadius: 8, cursor: "pointer", border: `1px solid ${color}`, background: "#FFFFFF", color });
+  const botonRevisado = (clave, nota) => revisadasFaltante ? null : (
+    <button disabled={!!ocupado} onClick={() => marcarRevisada(clave, nota)} style={boton(C.muted)}>No es error</button>
+  );
+  const fechaInput = (id, valor) => (
+    <input type="date" value={fechas[id] ?? valor ?? ""} onChange={e => setFechas(f => ({ ...f, [id]: e.target.value }))} style={{ ...inputStyle, width: 150, padding: "5px 8px" }} />
+  );
+  const MAX_GRUPOS = 8;
+
+  const cuerpo = (a) => {
+    if (a.tipo === "gastos-fecha") return a.items.map(g => {
+      const cap = (g.created_at || "").slice(0, 10);
+      const mismoDia = g.fecha && cap ? `${cap.slice(0, 4)}-${g.fecha.slice(5)}` : null;
+      return (
+        <div key={g.id} style={fila}>
+          <div style={{ minWidth: 220, flex: 1 }}>
+            <div>{(g.concepto || "").trim() || "Sin concepto"} · <strong>{fmtEntero(n(g.monto))}</strong></div>
+            <div style={sub}>Fecha capturada <strong style={{ color: ROJO }}>{g.fecha || "vacía"}</strong> · se capturó el {cap}{g.operador ? ` · ${g.operador}` : ""}</div>
+          </div>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            {mismoDia && <button onClick={() => setFechas(f => ({ ...f, [g.id]: mismoDia }))} style={boton(C.muted)}>Usar {mismoDia}</button>}
+            {fechaInput(g.id)}
+            <button disabled={!!ocupado} onClick={() => corregirFecha(g)} style={boton(C.greenStrong)}>{ocupado === g.id ? "Guardando..." : "Guardar fecha"}</button>
+          </div>
+        </div>
+      );
+    });
+    if (a.tipo === "facturas-vencidas") return a.items.map(x => (
+      <div key={x.id} style={fila}>
+        <div style={{ minWidth: 220, flex: 1 }}>
+          <div>{(x.periodo || x.factura || "").trim()} · <strong>{fmtEntero(n(x.coniva))}</strong></div>
+          <div style={sub}>Facturada el {x.fcarga} · {Math.round((new Date() - new Date(x.fcarga)) / 864e5)} días sin cobrar</div>
+        </div>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span style={sub}>Si ya se cobró:</span>
+          {fechaInput(x.id)}
+          <button disabled={!!ocupado} onClick={() => marcarPagada(x)} style={boton(C.greenStrong)}>{ocupado === x.id ? "Guardando..." : "Marcar pagada"}</button>
+        </div>
+      </div>
+    ));
+    if (a.tipo === "falta-facturar") return a.grupos.map(g => (
+      <div key={g.clave} style={fila}>
+        <div style={{ minWidth: 220, flex: 1 }}>
+          <div>Corte {nombreCorte(g.corte)} ({rangoCorte(g.corte)}): faltan <strong>{fmtEntero(g.operado - g.facturas)}</strong></div>
+          <div style={sub}>Operado según rutas {fmtEntero(g.operado)} · facturado {fmtEntero(g.facturas)}. Revisa si falta emitir o capturar una factura, o si alguna ruta está de más.</div>
+        </div>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button onClick={() => irA("ingresos")} style={boton(C.greenStrong)}>Ir a Ingresos</button>
+          {botonRevisado(g.clave, `Corte ${nombreCorte(g.corte)}: diferencia de ${fmtEntero(g.operado - g.facturas)} entre rutas y facturas revisada`)}
+        </div>
+      </div>
+    ));
+    if (a.tipo === "rutas-duplicadas" || a.tipo === "gastos-duplicados") {
+      const esRuta = a.tipo === "rutas-duplicadas";
+      const visibles = abiertas[a.id] ? a.grupos : a.grupos.slice(0, MAX_GRUPOS);
+      return (
+        <>
+          {esRuta && a.grupos.some(g => g.registros[0].fecha >= "2025-11-01" && g.registros[0].fecha <= "2026-02-10") && (
+            <div style={{ fontSize: 12, color: "#92400E", background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 8, padding: "6px 10px", margin: "6px 0" }}>
+              Del 1-nov-2025 al 10-feb-2026 el periodo se cuadró a mano contra el Excel: revisa contra el respaldo antes de borrar.
+            </div>
+          )}
+          {visibles.map(g => {
+            const r0 = g.registros[0];
+            const nota = esRuta
+              ? `Rutas ${r0.fecha} · ${r0.operador} · ${r0.cliente_id} · ${fmtEntero(n(r0.flete_siniva || r0.flete))} (${g.registros.length} iguales)`
+              : `Gastos ${r0.fecha} · ${(r0.concepto || "").trim()} · ${fmtEntero(n(r0.monto))} (${g.registros.length} iguales)`;
+            return (
+              <div key={g.clave} style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: "4px 12px", margin: "8px 0" }}>
+                {g.registros.map(x => (
+                  <div key={x.id} style={{ ...fila, borderBottom: "none" }}>
+                    <div style={{ minWidth: 220, flex: 1 }}>
+                      {esRuta
+                        ? <div><IdBadge id={x.id} /> {x.fecha} · {x.operador} · {x.cliente_id} · {x.unidad_id || "sin unidad"} · <strong>{fmtEntero(n(x.flete_siniva || x.flete))}</strong></div>
+                        : <div>{x.fecha} · {(x.concepto || "").trim()} · <strong>{fmtEntero(n(x.monto))}</strong>{x.operador ? ` · ${x.operador}` : ""}</div>}
+                      <div style={sub}>Capturado el {new Date(x.created_at).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}
+                        {esRuta && (gastos || []).some(gg => gg.viaje_id === x.id) ? ` · ${(gastos || []).filter(gg => gg.viaje_id === x.id).length} gasto(s) ligado(s)` : ""}</div>
+                    </div>
+                    <button disabled={!!ocupado} onClick={() => esRuta ? borrarRuta(x, g) : borrarGasto(x)} style={boton(ROJO)}>{ocupado === x.id ? "Eliminando..." : "Eliminar este"}</button>
+                  </div>
+                ))}
+                <div style={{ display: "flex", justifyContent: "flex-end", padding: "4px 0 8px" }}>{botonRevisado(g.clave, nota)}</div>
+              </div>
+            );
+          })}
+          {a.grupos.length > MAX_GRUPOS && (
+            <button onClick={() => setAbiertas(s => ({ ...s, [a.id]: !s[a.id] }))} style={boton(C.muted)}>
+              {abiertas[a.id] ? "Ver menos" : `Ver los ${a.grupos.length} grupos`}
+            </button>
+          )}
+        </>
+      );
+    }
+    return null;
+  };
+
+  const criticas = alertas.filter(a => a.nivel === "critica").length;
+  const avisos = alertas.filter(a => a.nivel === "aviso").length;
+
+  return (
+    <div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, marginBottom: 14 }}>
+        <MiniKpi label="Críticas" value={criticas} sub="atender hoy" color={criticas ? ROJO : C.greenStrong} />
+        <MiniKpi label="Avisos" value={avisos} sub="revisar y corregir" color={avisos ? "#B45309" : C.greenStrong} />
+        <MiniKpi label="Revisadas como correctas" value={(revisadas || []).length} sub="ya no aparecen" />
+      </div>
+      <div style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>
+        Corrige cada registro aquí mismo. Cada acción pide confirmación y queda en la Bitácora con tu nombre.
+        Si algo parece error pero es correcto (por ejemplo, dos pagos reales del mismo monto), márcalo con <strong>No es error</strong>.
+      </div>
+      {revisadasFaltante && (
+        <div style={{ ...card, fontSize: 13, color: "#92400E", background: "#FFFBEB", borderColor: "#FDE68A" }}>
+          Para poder marcar alertas como revisadas falta crear la tabla en Supabase (supabase/alertas_revisadas.sql).
+        </div>
+      )}
+      {alertas.length === 0 && <div style={{ ...card, fontSize: 14, color: C.greenStrong, fontWeight: 600 }}>✓ Sin alertas: todo en orden.</div>}
+      {alertas.map(a => (
+        <div key={a.id} style={{ ...card, borderLeft: `4px solid ${NIVEL_ALERTA[a.nivel].texto}` }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
+            <div style={{ display: "flex", gap: 10 }}>
+              <span style={{ fontSize: 15, lineHeight: "20px" }}>{NIVEL_ALERTA[a.nivel].icono}</span>
+              <div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: NIVEL_ALERTA[a.nivel].texto }}>{a.titulo}</div>
+                <div style={{ fontSize: 12, color: "#4A5C52", marginTop: 2 }}>{a.detalle}</div>
+              </div>
+            </div>
+            {a.accion && <button onClick={() => irA(a.accion.modulo)} style={boton(C.greenStrong)}>{a.accion.label}</button>}
+          </div>
+          {cuerpo(a)}
+        </div>
+      ))}
+      {(revisadas || []).length > 0 && (
+        <div style={card}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>Revisadas como correctas</div>
+          {[...revisadas].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "")).map(x => (
+            <div key={x.clave} style={fila}>
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <div>{x.nota || x.clave}</div>
+                <div style={sub}>{x.usuario || "—"} · {new Date(x.created_at).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}</div>
+              </div>
+              <button disabled={!!ocupado} onClick={() => reabrir(x)} style={boton(C.muted)}>Reabrir</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── MÓDULO MI CUENTA ─────────────────────────────────────────────────────
+// Nombre que se muestra en la app y cambio de contraseña. Las altas y bajas de personas se
+// hacen en Supabase → Authentication → Users.
+function ModCuenta({ usuario, onNombre }) {
+  const [nombre, setNombre] = useState(usuario?.nombre || "");
+  const [msgNombre, setMsgNombre] = useState("");
+  const [nueva, setNueva] = useState("");
+  const [confirma, setConfirma] = useState("");
+  const [errClave, setErrClave] = useState("");
+  const [msgClave, setMsgClave] = useState("");
+  const [guardando, setGuardando] = useState(false);
+
+  const guardarNombre = async () => {
+    setGuardando(true); setMsgNombre("");
+    const { error } = await sb.auth.updateUser({ data: { nombre: nombre.trim() } });
+    setGuardando(false);
+    if (error) { setMsgNombre(error.message); return; }
+    onNombre(nombre.trim());
+    setMsgNombre("✓ Nombre guardado");
+  };
+  const guardarClave = async () => {
+    setErrClave(""); setMsgClave("");
+    if (nueva.length < 8) { setErrClave("Usa al menos 8 caracteres"); return; }
+    if (nueva !== confirma) { setErrClave("Las contraseñas no coinciden"); return; }
+    setGuardando(true);
+    const { error } = await sb.auth.updateUser({ password: nueva });
+    setGuardando(false);
+    if (error) { setErrClave(error.message); return; }
+    setNueva(""); setConfirma("");
+    setMsgClave("✓ Contraseña actualizada. Úsala la próxima vez que entres.");
+  };
+
+  const card = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: "18px 20px", marginBottom: 14, maxWidth: 520 };
+  const titulo = { fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 12 };
+  const boton = { padding: "9px 18px", borderRadius: 10, border: "none", background: C.green, color: "#fff", fontSize: 13, fontWeight: 600, cursor: guardando ? "not-allowed" : "pointer", opacity: guardando ? 0.7 : 1 };
+
+  return (
+    <div>
+      <div style={card}>
+        <div style={titulo}>Tus datos</div>
+        <div style={{ display: "grid", gap: 10 }}>
+          <Field label="Correo (con el que entras)"><Input value={usuario?.email || ""} disabled /></Field>
+          <Field label="Nombre que se muestra"><Input placeholder="Ej. G Romero" value={nombre} onChange={e => setNombre(e.target.value)} /></Field>
+        </div>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12 }}>
+          <button disabled={guardando} onClick={guardarNombre} style={boton}>Guardar nombre</button>
+          {msgNombre && <span style={{ fontSize: 12, color: msgNombre.startsWith("✓") ? C.greenStrong : ROJO }}>{msgNombre}</span>}
+        </div>
+      </div>
+      <div style={card}>
+        <div style={titulo}>Cambiar contraseña</div>
+        <div style={{ display: "grid", gap: 10 }}>
+          <Field label="Nueva contraseña"><Input type="password" autoComplete="new-password" value={nueva} onChange={e => setNueva(e.target.value)} /></Field>
+          <Field label="Confírmala"><Input type="password" autoComplete="new-password" value={confirma} onChange={e => setConfirma(e.target.value)} /></Field>
+        </div>
+        <ErrBanner msg={errClave} />
+        <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12 }}>
+          <button disabled={guardando} onClick={guardarClave} style={boton}>Guardar contraseña</button>
+          {msgClave && <span style={{ fontSize: 12, color: C.greenStrong }}>{msgClave}</span>}
+        </div>
+      </div>
+      <div style={{ ...card, fontSize: 12, color: C.muted, lineHeight: 1.6 }}>
+        Para dar de alta o de baja a una persona: Supabase → Authentication → Users. Cada cambio que alguien hace en la plataforma
+        queda en la Bitácora con su correo.
+      </div>
     </div>
   );
 }
@@ -4392,14 +4705,11 @@ const NIVEL_ALERTA = {
   info:    { icono: "ℹ️", bg: "#F5F7F4", borde: "#E2E8E3", texto: "#132019" },
 };
 
-function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes, prestamos, maniobras, movimientos, desde, hasta }) {
+function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes, prestamos, estado: estadoD, flujo: flujoD, alertas: alertasD, irA, desde, hasta }) {
   const [cashflowLookback, setCashflowLookback] = useState(30);
 
-  // Mismos cálculos que el estado de resultados: por corte del cliente (26 al 25)
+  // Mismos cálculos que el estado de resultados (por corte del cliente, 26 al 25), hechos en el componente principal
   const hoyD = new Date().toISOString().slice(0, 10);
-  const estadoD = useMemo(() => calcEstadoMensual({ ingresos, gastos, prestamos, rutas, maniobras, hoy: hoyD }), [ingresos, gastos, prestamos, rutas, maniobras, hoyD]);
-  const flujoD  = useMemo(() => calcFlujoCaja({ estado: estadoD, ingresos, gastos, prestamos, movimientos, hoy: hoyD }), [estadoD, ingresos, gastos, prestamos, movimientos, hoyD]);
-  const alertasD = useMemo(() => calcAlertas({ estado: estadoD, flujo: flujoD, rutas, gastos, hoy: hoyD }), [estadoD, flujoD, rutas, gastos, hoyD]);
   const cerradosD = estadoD.lista.filter(m => m.cerrado);
   const ultCorte = cerradosD[cerradosD.length - 1], antCorte = cerradosD[cerradosD.length - 2];
   const corteActual = estadoD.lista.find(m => m.enCurso);
@@ -5013,8 +5323,8 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
         </div>
         {alertasD.length === 0
           ? <div style={{ fontSize: 13, color: C.greenStrong, fontWeight: 600 }}>✓ Sin alertas: todo en orden.</div>
-          : alertasD.map(a => (
-            <div key={a.titulo} style={{ display: "flex", gap: 12, padding: "10px 12px", borderRadius: 12, marginBottom: 6, background: NIVEL_ALERTA[a.nivel].bg, border: `1px solid ${NIVEL_ALERTA[a.nivel].borde}` }}>
+          : alertasD.slice(0, 5).map(a => (
+            <div key={a.id} style={{ display: "flex", gap: 12, padding: "10px 12px", borderRadius: 12, marginBottom: 6, background: NIVEL_ALERTA[a.nivel].bg, border: `1px solid ${NIVEL_ALERTA[a.nivel].borde}` }}>
               <span style={{ fontSize: 14, lineHeight: "18px" }}>{NIVEL_ALERTA[a.nivel].icono}</span>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: NIVEL_ALERTA[a.nivel].texto }}>{a.titulo}</div>
@@ -5022,6 +5332,11 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
               </div>
             </div>
           ))}
+        {alertasD.length > 0 && (
+          <button onClick={() => irA("alertas")} style={{ marginTop: 6, fontSize: 13, fontWeight: 600, color: C.greenStrong, background: C.greenSoft, border: "1px solid #B7D9B7", borderRadius: 10, padding: "8px 14px", cursor: "pointer" }}>
+            {alertasD.length > 5 ? `Ver las ${alertasD.length} alertas y corregirlas` : "Revisar y corregir en Alertas"}
+          </button>
+        )}
       </div>
 
       {/* ── PROTAGONISTA: Flujo de caja proyectado · línea de tiempo + tabla mensual ── */}
@@ -5258,45 +5573,8 @@ function useIsMobile(breakpoint = 768) {
 }
 
 // ─── ROOT COMPONENT ───────────────────────────────────────────────────────
-// Cada quien cambia su propia contraseña (las cuentas se crean con una temporal)
-function CambiarContrasena({ onClose }) {
-  const [nueva, setNueva] = useState("");
-  const [confirma, setConfirma] = useState("");
-  const [err, setErr] = useState("");
-  const [listo, setListo] = useState(false);
-  const [guardando, setGuardando] = useState(false);
-  const guardar = async () => {
-    if (nueva.length < 8) { setErr("Usa al menos 8 caracteres"); return; }
-    if (nueva !== confirma) { setErr("Las contraseñas no coinciden"); return; }
-    setGuardando(true); setErr("");
-    const { error } = await sb.auth.updateUser({ password: nueva });
-    setGuardando(false);
-    if (error) setErr(error.message); else setListo(true);
-  };
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16 }}>
-      <div style={{ background: "#fff", borderRadius: 16, padding: 24, width: "100%", maxWidth: 360 }}>
-        <div style={{ fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 14 }}>Cambiar contraseña</div>
-        {listo ? (
-          <div style={{ fontSize: 13, color: C.greenStrong, marginBottom: 14 }}>✓ Contraseña actualizada. Úsala la próxima vez que entres.</div>
-        ) : (
-          <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
-            <Field label="Nueva contraseña"><Input type="password" autoComplete="new-password" value={nueva} onChange={e => setNueva(e.target.value)} /></Field>
-            <Field label="Confírmala"><Input type="password" autoComplete="new-password" value={confirma} onChange={e => setConfirma(e.target.value)} /></Field>
-            <ErrBanner msg={err} />
-          </div>
-        )}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button onClick={onClose} style={{ padding: "8px 16px", borderRadius: 10, border: `1px solid ${C.border}`, background: "#fff", color: C.muted, fontSize: 13, cursor: "pointer" }}>{listo ? "Cerrar" : "Cancelar"}</button>
-          {!listo && <button onClick={guardar} disabled={guardando} style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: C.green, color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>{guardando ? "Guardando..." : "Guardar"}</button>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export default function VDLModulos({ onLogout, usuario }) {
-  const [cambiarClave, setCambiarClave] = useState(false);
+export default function VDLModulos({ onLogout, usuario, onUsuario }) {
+  const nombreUsuario = usuario ? (usuario.nombre || usuario.email.split("@")[0]) : "";
   const [mod, setMod] = useState("dashboard");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
@@ -5315,6 +5593,8 @@ export default function VDLModulos({ onLogout, usuario }) {
   const [maniobrasFaltante, setManiobrasFaltante] = useState(false);
   const [movimientos, setMovimientos] = useState(null);
   const [movimientosFaltante, setMovimientosFaltante] = useState(false);
+  const [revisadas, setRevisadas] = useState([]);
+  const [revisadasFaltante, setRevisadasFaltante] = useState(false);
 
   // ── Fetch all tables ──────────────────────────────────────────────────
   const fetchTable = useCallback(async (table, setter) => {
@@ -5343,6 +5623,11 @@ export default function VDLModulos({ onLogout, usuario }) {
     setMovimientos(error ? [] : (data || []));
     if (error) console.error("Error fetching movimientos_caja:", error.message);
   }, []);
+  const reloadRevisadas = useCallback(async () => {
+    const { data, error } = await fetchAll("alertas_revisadas");
+    setRevisadasFaltante(!!error);
+    setRevisadas(error ? [] : (data || []));
+  }, []);
 
   // Initial load — fetch everything on mount
   useEffect(() => {
@@ -5355,7 +5640,18 @@ export default function VDLModulos({ onLogout, usuario }) {
     reloadPrestamos();
     reloadManiobras();
     reloadMovimientos();
+    reloadRevisadas();
   }, []);
+
+  // Alertas: se calculan aquí una vez para el contador del menú, el dashboard y el módulo Alertas
+  const hoyG = new Date().toISOString().slice(0, 10);
+  const cargado = !!(ingresos && gastos && rutas && prestamos);
+  const estadoG = useMemo(() => calcEstadoMensual({ ingresos: ingresos || [], gastos: gastos || [], prestamos: prestamos || [], rutas: rutas || [], maniobras: maniobras || [], hoy: hoyG }), [ingresos, gastos, prestamos, rutas, maniobras, hoyG]);
+  const flujoG = useMemo(() => calcFlujoCaja({ estado: estadoG, ingresos: ingresos || [], gastos: gastos || [], prestamos: prestamos || [], movimientos: movimientos || [], hoy: hoyG }), [estadoG, ingresos, gastos, prestamos, movimientos, hoyG]);
+  const alertasG = useMemo(() => cargado
+    ? calcAlertas({ estado: estadoG, flujo: flujoG, rutas: rutas || [], gastos: gastos || [], hoy: hoyG, revisadas: new Set(revisadas.map(x => x.clave)) })
+    : [], [cargado, estadoG, flujoG, rutas, gastos, hoyG, revisadas]);
+  const pendientes = alertasG.filter(a => a.nivel !== "info");
 
   // ── KPIs ─────────────────────────────────────────────────────────────
   const kpi = useMemo(() => {
@@ -5490,7 +5786,8 @@ export default function VDLModulos({ onLogout, usuario }) {
                   {group.label}
                 </div>
                 {group.ids.map(id => (
-                  <NavItem key={id} id={id} active={mod === id} onClick={() => { setMod(id); if (isMobile) setNavOpen(false); }} />
+                  <NavItem key={id} id={id} active={mod === id} onClick={() => { setMod(id); if (isMobile) setNavOpen(false); }}
+                    badge={id === "alertas" ? pendientes.length : 0} badgeColor={pendientes.some(a => a.nivel === "critica") ? ROJO : undefined} />
                 ))}
               </div>
             ))}
@@ -5498,14 +5795,10 @@ export default function VDLModulos({ onLogout, usuario }) {
           <div style={{ padding: "12px 16px", borderTop: "1px solid rgba(255,255,255,0.08)", display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)" }}>VDL · Control Financiero</div>
             {usuario && (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
-                <span title={usuario} style={{ fontSize: 11, color: "rgba(255,255,255,0.6)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{usuario}</span>
-                <button onClick={() => setCambiarClave(true)} style={{ flexShrink: 0, fontSize: 10.5, color: "rgba(255,255,255,0.55)", background: "transparent", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 6, padding: "3px 7px", cursor: "pointer" }}>
-                  Contraseña
-                </button>
+              <div title={usuario.email} style={{ fontSize: 12, color: "rgba(255,255,255,0.75)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                👤 {nombreUsuario}
               </div>
             )}
-            {cambiarClave && <CambiarContrasena onClose={() => setCambiarClave(false)} />}
             {onLogout && (
               <button
                 onClick={onLogout}
@@ -5639,16 +5932,29 @@ export default function VDLModulos({ onLogout, usuario }) {
         })()}
 
         {/* MODULE HEADER */}
-        <div style={{ padding: "16px clamp(12px, 3vw, 28px)", borderBottom: "1px solid #E2E8E3" }}>
-          <h2 style={{ fontSize: "clamp(20px, 3vw, 28px)", fontWeight: 800, color: C.text, letterSpacing: "-0.02em" }}>{MOD_META[mod].title}</h2>
-          <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{MOD_META[mod].sub}</p>
+        <div style={{ padding: "16px clamp(12px, 3vw, 28px)", borderBottom: "1px solid #E2E8E3", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+          <div>
+            <h2 style={{ fontSize: "clamp(20px, 3vw, 28px)", fontWeight: 800, color: C.text, letterSpacing: "-0.02em" }}>{MOD_META[mod].title}</h2>
+            <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{MOD_META[mod].sub}</p>
+          </div>
+          {usuario && (
+            <button onClick={() => setMod("cuenta")} title={`${usuario.email} · Mi cuenta`} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, padding: "5px 12px 5px 5px", borderRadius: 20, border: `1px solid ${C.border}`, background: "#FFFFFF", cursor: "pointer", maxWidth: 220 }}>
+              <span style={{ width: 28, height: 28, borderRadius: "50%", background: C.greenStrong, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                {nombreUsuario.split(/[\s.]+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join("")}
+              </span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreUsuario}</span>
+            </button>
+          )}
         </div>
 
         {/* MODULE CONTENT */}
         <div style={{ flex: 1, padding: "20px clamp(12px, 3vw, 28px)" }}>
-          {mod === "dashboard"  && <ModDashboard  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} prestamos={prestamos || []} maniobras={maniobras || []} movimientos={movimientos || []} desde={desde} hasta={hasta} />}
+          {mod === "dashboard"  && <ModDashboard  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} prestamos={prestamos || []} estado={estadoG} flujo={flujoG} alertas={alertasG} irA={setMod} desde={desde} hasta={hasta} />}
           {mod === "resultados" && <ModResultados ingresos={ingresos || []} gastos={gastos || []} prestamos={prestamos || []} rutas={rutas || []} maniobras={maniobras || []} movimientos={movimientos || []} movimientosFaltante={movimientosFaltante} reloadMovimientos={reloadMovimientos} desde={desde} hasta={hasta} />}
           {mod === "bitacora"   && <ModBitacora />}
+          {mod === "alertas"    && <ModAlertas alertas={alertasG} revisadas={revisadas} revisadasFaltante={revisadasFaltante} gastos={gastos || []} irA={setMod}
+                                    recargar={{ rutas: reloadRutas, gastos: reloadGastos, ingresos: reloadIngresos, revisadas: reloadRevisadas }} />}
+          {mod === "cuenta"     && <ModCuenta usuario={usuario} onNombre={nombre => onUsuario && onUsuario(u => ({ ...u, nombre }))} />}
           {mod === "consultas"  && <ModConsultas  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} />}
           {mod === "ingresos"   && <ModIngresos   data={ingresos}   reload={reloadIngresos}   desde={desde} hasta={hasta} />}
           {mod === "gastos"     && <ModGastos     data={gastos}     reload={reloadGastos}     desde={desde} hasta={hasta} rutas={rutas || []} operadores={operadores || []} />}

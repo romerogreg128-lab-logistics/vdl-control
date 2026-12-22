@@ -5,7 +5,7 @@
 do $$
 declare t text; p record;
 begin
-  foreach t in array array['rutas','gastos','ingresos','prestamos','clientes','operadores','unidades','maniobras','movimientos_caja','bitacora'] loop
+  foreach t in array array['rutas','gastos','ingresos','prestamos','clientes','operadores','unidades','maniobras','movimientos_caja','alertas_revisadas','bitacora'] loop
     if to_regclass('public.' || t) is null then continue; end if;
     execute format('alter table public.%I enable row level security', t);
     for p in select policyname from pg_policies where schemaname = 'public' and tablename = t loop
@@ -37,5 +37,5 @@ create policy "facturas_usuarios" on storage.objects for all to authenticated
 
 -- Verificación: cada tabla debe mostrar solo políticas para "authenticated"
 select tablename, policyname, roles from pg_policies
-where schemaname = 'public' and tablename in ('rutas','gastos','ingresos','prestamos','clientes','operadores','unidades','maniobras','movimientos_caja','bitacora')
+where schemaname = 'public' and tablename in ('rutas','gastos','ingresos','prestamos','clientes','operadores','unidades','maniobras','movimientos_caja','alertas_revisadas','bitacora')
 order by tablename;

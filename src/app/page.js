@@ -11,5 +11,5 @@ export default function Home() {
     return <Login onLogin={setUsuario} />;
   }
 
-  return <VDLFin usuario={usuario} onLogout={async () => { await sb.auth.signOut(); setUsuario(null); }} />;
+  return <VDLFin usuario={usuario} onUsuario={setUsuario} onLogout={async () => { await sb.auth.signOut(); setUsuario(null); }} />;
 }
