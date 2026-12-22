@@ -844,13 +844,14 @@ const NAV_ICONS = {
   bitacora:   <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2.5" y="1.5" width="11" height="13" rx="1.5" stroke="currentColor" strokeWidth="1.4"/><path d="M5 5h6M5 8h6M5 11h3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/><circle cx="11.5" cy="11.5" r="2.2" fill="currentColor"/></svg>,
   alertas:    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 1.8 14.5 13.5h-13L8 1.8Z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/><path d="M8 6.5v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><circle cx="8" cy="11.5" r=".8" fill="currentColor"/></svg>,
   cuenta:     <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5.5" r="3" stroke="currentColor" strokeWidth="1.4"/><path d="M2.5 14c0-2.6 2.5-4.5 5.5-4.5s5.5 1.9 5.5 4.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>,
+  tabulador:  <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.4"/><path d="M1.5 6h13M1.5 9.5h13M6 6v7.5" stroke="currentColor" strokeWidth="1.4"/></svg>,
 };
 
 
 const NAV_GROUPS = [
   { label: "GENERAL",        ids: ["dashboard", "resultados", "consultas"] },
   { label: "CAPTURA",        ids: ["ingresos", "gastos", "prestamos"] },
-  { label: "OPERACIONES",    ids: ["clientes", "operadores", "rutas", "maniobras"] },
+  { label: "OPERACIONES",    ids: ["clientes", "operadores", "tabulador", "rutas", "maniobras"] },
   { label: "CONFIGURACIÓN",  ids: ["unidades"] },
   { label: "ADMINISTRACIÓN", ids: ["alertas", "bitacora", "cuenta"] },
 ];
@@ -864,6 +865,7 @@ const NAV_LABELS = {
   prestamos:  "Préstamos",
   clientes:   "Clientes",
   operadores: "Operadores",
+  tabulador:  "Tabulador",
   rutas:      "Rutas",
   maniobras:  "Maniobras",
   unidades:   "Unidades",
@@ -907,6 +909,7 @@ const MOD_META = {
   prestamos:  { title: "Préstamos",  sub: "Registro de créditos y deudas · impactan el flujo de caja automáticamente" },
   clientes:   { title: "Clientes",   sub: "Tarifas por tipo de unidad y datos de contacto" },
   operadores: { title: "Operadores", sub: "Registro de conductores y asignación" },
+  tabulador:  { title: "Tabulador",  sub: "Cuánto se le paga a cada operador por ruta, según el cliente y el tipo de unidad" },
   rutas:      { title: "Rutas",      sub: "Registro de viajes con flete automático" },
   maniobras:  { title: "Maniobras",  sub: "Servicio independiente cobrado al cliente · tarifa base $800 + IVA" },
   unidades:   { title: "Unidades",   sub: "Registro de vehículos de la flotilla" },
@@ -2885,6 +2888,250 @@ function ModManiobras({ data, reload, desde, hasta, clientes, operadores, tablaF
   );
 }
 
+// ─── MÓDULO TABULADOR ─────────────────────────────────────────────────────
+// Cuánto se le paga a cada operador por ruta, según el cliente y el tipo de unidad.
+// Lo que paga el cliente sale de su tarifa en Clientes (la misma que usan las rutas).
+function ModTabulador({ data, reload, tablaFaltante, clientes, operadores, unidades, rutas, gastos }) {
+  const EMPTY = { cliente_id: "", operador: "", tipo_unidad: "", pago_operador: "", notas: "" };
+  const [open, setOpen]       = useState(false);
+  const [editRow, setEditRow] = useState(null);
+  const [form, setForm]       = useState(EMPTY);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr]         = useState("");
+  const [filters, setFilters] = useState({});
+  const [verFaltan, setVerFaltan] = useState(false);
+  const isEdit = !!editRow;
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const hoy = new Date().toISOString().slice(0, 10);
+  const hace30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const hace60 = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+  const porEco = useMemo(() => mapaUnidades(unidades), [unidades]);
+
+  // Lo que paga el cliente por ruta: su tarifa en Clientes o, si no la tiene, la tarifa base
+  const cobroCliente = (cliente, tipo) => {
+    const c = (clientes || []).find(x => normTab(x.nombre) === normTab(cliente));
+    const propia = parseFloat(c?.tarifas?.[tipo]);
+    if (propia > 0) return { monto: propia, base: false };
+    return TARIFAS_BASE[tipo] ? { monto: TARIFAS_BASE[tipo], base: true } : null;
+  };
+
+  // Rutas de los últimos 30 días por combinación, y combinaciones de los últimos 60 días sin pago capturado
+  const { usoPorClave, faltan } = useMemo(() => {
+    const tab = new Set((data || []).map(t => claveTab(t.cliente_id, t.operador, t.tipo_unidad)));
+    const uso = new Map(), falt = new Map();
+    (rutas || []).forEach(r => {
+      if (!r.fecha || r.fecha > hoy || !r.cliente_id || !r.operador) return;
+      const tipo = tipoDeRuta(r, porEco);
+      const k = claveTab(r.cliente_id, r.operador, tipo);
+      if (r.fecha >= hace30) uso.set(k, (uso.get(k) || 0) + 1);
+      if (r.fecha >= hace60 && !tab.has(k) && tipo) {
+        const f = falt.get(k) || { cliente_id: r.cliente_id, operador: r.operador, tipo_unidad: tipo, rutas: 0, ultima: "" };
+        f.rutas++; if (r.fecha > f.ultima) f.ultima = r.fecha;
+        falt.set(k, f);
+      }
+    });
+    return { usoPorClave: uso, faltan: [...falt.values()].sort((a, b) => b.rutas - a.rutas) };
+  }, [data, rutas, porEco, hoy, hace30, hace60]);
+
+  const nomina = useMemo(() => calcNominaPendiente({ rutas, unidades, tabulador: data || [], gastos, hoy }), [rutas, unidades, data, gastos, hoy]);
+
+  const rows = useMemo(() => {
+    let d = [...(data || [])];
+    if (filters.cliente)     d = d.filter(r => r.cliente_id === filters.cliente);
+    if (filters.tipo_unidad) d = d.filter(r => r.tipo_unidad === filters.tipo_unidad);
+    if (filters.operador)    d = d.filter(r => normTab(r.operador).includes(normTab(filters.operador)));
+    return d.sort((a, b) => (a.cliente_id || "").localeCompare(b.cliente_id || "") || (a.operador || "").localeCompare(b.operador || "") || (a.tipo_unidad || "").localeCompare(b.tipo_unidad || ""));
+  }, [data, filters]);
+
+  // Margen por ruta en los últimos 30 días, ponderado por las rutas de cada combinación
+  const margen30 = useMemo(() => {
+    let cobro = 0, pago = 0;
+    (data || []).forEach(t => {
+      const n = usoPorClave.get(claveTab(t.cliente_id, t.operador, t.tipo_unidad)) || 0;
+      const c = cobroCliente(t.cliente_id, t.tipo_unidad);
+      if (!n || !c) return;
+      cobro += n * c.monto; pago += n * (parseFloat(t.pago_operador) || 0);
+    });
+    return cobro > 0 ? { pct: (cobro - pago) / cobro, monto: cobro - pago } : null;
+  }, [data, usoPorClave, clientes]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Al abrir el formulario, llevar la vista hasta él (puede abrirse desde la lista de abajo)
+  const formRef = useRef(null);
+  const verForm = () => setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  const openNew  = (pre = {}) => { setForm({ ...EMPTY, ...pre }); setEditRow(null); setErr(""); setOpen(true); verForm(); };
+  const openEdit = (r) => {
+    setForm({ cliente_id: r.cliente_id || "", operador: r.operador || "", tipo_unidad: r.tipo_unidad || "", pago_operador: r.pago_operador?.toString() || "", notas: r.notas || "" });
+    setEditRow(r); setErr(""); setOpen(true); verForm();
+  };
+  const cancel = () => { setForm(EMPTY); setEditRow(null); setErr(""); setOpen(false); };
+
+  const save = async () => {
+    if (!form.cliente_id || !form.operador || !form.tipo_unidad) { setErr("Cliente, operador y tipo de unidad son obligatorios"); return; }
+    const pago = parseFloat(form.pago_operador);
+    if (!(pago >= 0) || form.pago_operador === "") { setErr("Captura cuánto se le paga al operador por ruta"); return; }
+    setLoading(true); setErr("");
+    try {
+      const payload = { cliente_id: form.cliente_id, operador: form.operador, tipo_unidad: form.tipo_unidad, pago_operador: pago, notas: form.notas || null };
+      const { error } = isEdit
+        ? await sb.from("tabulador").update(payload).eq("id", editRow.id)
+        : await sb.from("tabulador").insert(payload);
+      if (error) throw error;
+      await reload();
+      cancel();
+    } catch (e) {
+      setErr(e.code === "23505" ? "Ya existe un pago para ese cliente, operador y tipo de unidad: edítalo en la tabla." : (e.message || "Error al guardar"));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const remove = async (r) => {
+    if (!window.confirm(`¿Eliminar el pago de ${r.operador} (${r.cliente_id} · ${r.tipo_unidad})?`)) return;
+    try {
+      const { error } = await sb.from("tabulador").delete().eq("id", r.id);
+      if (error) throw error;
+      await reload();
+    } catch (e) { alert(e.message); }
+  };
+
+  if (tablaFaltante) {
+    return (
+      <div style={{ ...cardStyle, padding: "18px 20px", maxWidth: 720 }}>
+        <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+          <IconoEstado nivel="aviso" />
+          <div style={{ fontSize: 13.5, color: C.text, lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>Falta crear la tabla del Tabulador en Supabase</div>
+            Abre Supabase → SQL Editor, pega el contenido del archivo <code style={{ fontFamily: MONO, fontSize: 12.5, background: "#F3F5F4", padding: "1px 5px", borderRadius: 4 }}>supabase/tabulador.sql</code>,
+            dale <strong style={{ fontWeight: 600 }}>Run</strong> y recarga esta página.
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Si el nombre viene de una ruta y no está igual en el catálogo, se agrega para que se vea seleccionado
+  const conValor = (opts, v) => v && !opts.includes(v) ? [v, ...opts] : opts;
+  const clienteOpts  = conValor((clientes || []).map(c => c.nombre).filter(Boolean), form.cliente_id);
+  const operadorOpts = conValor([...(operadores || [])].sort((a, b) => (a.estatus === "Activo" ? 0 : 1) - (b.estatus === "Activo" ? 0 : 1) || (a.nombre || "").localeCompare(b.nombre || "")).map(o => o.nombre).filter(Boolean), form.operador);
+  const cobroForm = form.cliente_id && form.tipo_unidad ? cobroCliente(form.cliente_id, form.tipo_unidad) : null;
+  const pagoForm  = parseFloat(form.pago_operador);
+  const margenTxt = (cobro, pago) => cobro > 0 ? `${fmt(cobro - pago)} (${Math.round((cobro - pago) / cobro * 100)}%)` : "—";
+  const visiblesFaltan = verFaltan ? faltan : faltan.slice(0, 8);
+
+  return (
+    <div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginBottom: 16 }}>
+        <MiniKpi label="Nómina de esta semana sin pagar" value={fmtEntero(nomina.monto)}
+          sub={nomina.pagadaHoy ? "ya se capturó la nómina de hoy" : `${nomina.rutas} ruta${nomina.rutas !== 1 ? "s" : ""} desde el domingo ${fechaLarga(nomina.desde)}`} color={COLOR_CAJA} />
+        <MiniKpi label="Rutas de la semana sin pago" value={nomina.sinTarifa}
+          sub={nomina.sinTarifa ? "captúralas abajo para que se resten" : nomina.rutas ? "todas tienen pago en el tabulador" : "aún no hay rutas capturadas esta semana"}
+          color={nomina.sinTarifa ? TONOS.aviso.dot : nomina.rutas ? TONOS.bien.dot : TONOS.neutro.dot} />
+        <MiniKpi label="Margen por ruta · 30 días" value={margen30 ? `${Math.round(margen30.pct * 100)}%` : "—"} sub={margen30 ? `${fmtEntero(margen30.monto)} entre lo que paga el cliente y lo que se paga al operador` : "aparece al capturar pagos"} />
+        <MiniKpi label="Pagos capturados" value={(data || []).length} sub="cliente × operador × unidad" />
+      </div>
+
+      <div ref={formRef} style={{ scrollMarginTop: 72 }} />
+      <FormPanel visible={open} title={isEdit ? "Editar pago al operador" : "Nuevo pago al operador"} isEdit={isEdit}>
+        <ErrBanner msg={err} />
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <Field label="Cliente">
+            {clienteOpts.length === 0
+              ? <EmptyHint msg="No hay clientes. Agrega clientes primero." />
+              : <Select value={form.cliente_id} onChange={v => set("cliente_id", v)} options={clienteOpts} placeholder="Seleccionar cliente..." />}
+          </Field>
+          <Field label="Operador">
+            <Select value={form.operador} onChange={v => set("operador", v)} options={operadorOpts} placeholder="Seleccionar operador..." />
+          </Field>
+          <Field label="Tipo de unidad">
+            <Select value={form.tipo_unidad} onChange={v => set("tipo_unidad", v)} options={TIPOS_UNIDAD} placeholder="Seleccionar tipo..." />
+          </Field>
+          <Field label="Pago al operador por ruta">
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontSize: 13, color: C.muted, flexShrink: 0 }}>$</span>
+              <Input type="number" min="0" step="0.01" placeholder="0.00" value={form.pago_operador} onChange={e => set("pago_operador", e.target.value)} />
+            </div>
+          </Field>
+          <Field label="Notas" span2>
+            <Input placeholder="Opcional" value={form.notas} onChange={e => set("notas", e.target.value)} />
+          </Field>
+          {cobroForm && (
+            <GreenBanner>
+              <span>El cliente paga <strong>{fmt(cobroForm.monto)}</strong> por ruta sin IVA{cobroForm.base ? " (tarifa base: el cliente no tiene tarifa propia)" : ""}</span>
+              {pagoForm >= 0 && form.pago_operador !== "" && <span>· te queda <strong>{margenTxt(cobroForm.monto, pagoForm)}</strong> antes de gasolina y otros gastos</span>}
+            </GreenBanner>
+          )}
+        </div>
+        <BtnRow onCancel={cancel} onSave={save} isEdit={isEdit} loading={loading} />
+      </FormPanel>
+
+      {!open && <AddBtn onClick={() => openNew()} label="+ Nuevo pago" />}
+
+      {faltan.length > 0 && (
+        <Tarjeta titulo="Faltan en el tabulador" sub={`${faltan.length} combinaci${faltan.length !== 1 ? "ones" : "ón"} de cliente, operador y unidad con rutas en los últimos 60 días y sin pago capturado`}>
+          <div style={{ display: "grid", gap: 0 }}>
+            {visiblesFaltan.map(f => (
+              <div key={claveTab(f.cliente_id, f.operador, f.tipo_unidad)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "8px 0", borderBottom: `1px solid ${C.borderSoft}`, flexWrap: "wrap" }}>
+                <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flexWrap: "wrap", fontSize: 13 }}>
+                  <span style={{ fontWeight: 500, color: C.text }}>{f.operador}</span>
+                  <Chip label={f.tipo_unidad} />
+                  <span style={{ color: C.muted }}>{f.cliente_id} · {f.rutas} ruta{f.rutas !== 1 ? "s" : ""} · última {f.ultima}</span>
+                </span>
+                <button onClick={() => openNew({ cliente_id: f.cliente_id, operador: f.operador, tipo_unidad: f.tipo_unidad })} style={{ ...btnSecundario, padding: "4px 12px", fontSize: 12.5 }}>Capturar pago</button>
+              </div>
+            ))}
+          </div>
+          {faltan.length > 8 && (
+            <button onClick={() => setVerFaltan(v => !v)} style={{ marginTop: 10, background: "none", border: "none", padding: 0, color: C.green, fontWeight: 600, fontSize: 12.5, cursor: "pointer" }}>
+              {verFaltan ? "Ver menos" : `Ver las ${faltan.length}`}
+            </button>
+          )}
+        </Tarjeta>
+      )}
+
+      <FilterBar filters={filters} setFilters={setFilters} options={[
+        { key: "cliente",     label: "Cliente",  type: "select", choices: clienteOpts },
+        { key: "operador",    label: "Operador", type: "text" },
+        { key: "tipo_unidad", label: "Tipo",     type: "select", choices: TIPOS_UNIDAD },
+      ]} />
+
+      <div style={tablaWrap}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead>
+            <tr><Th>Cliente</Th><Th>Operador</Th><Th>Tipo de unidad</Th><Th>Paga el cliente</Th><Th>Pago al operador</Th><Th>Te queda por ruta</Th><Th>Rutas · 30 días</Th><Th>Notas</Th><Th>Acciones</Th></tr>
+          </thead>
+          <tbody>
+            {data === null ? <Loading /> :
+             rows.length === 0 ? <EmptyRow cols={9} msg={(data || []).length ? "Sin pagos con esos filtros" : "Todavía no hay pagos capturados. Empieza por los que faltan arriba."} /> :
+             rows.map(r => {
+               const cobro = cobroCliente(r.cliente_id, r.tipo_unidad);
+               const pago = parseFloat(r.pago_operador) || 0;
+               const usos = usoPorClave.get(claveTab(r.cliente_id, r.operador, r.tipo_unidad)) || 0;
+               return (
+                 <tr key={r.id}>
+                   <Td>{r.cliente_id}</Td>
+                   <Td bold>{r.operador}</Td>
+                   <Td><Chip label={r.tipo_unidad} /></Td>
+                   <Td>{cobro ? <span title={cobro.base ? "Tarifa base: el cliente no tiene tarifa propia" : "Tarifa del cliente en Clientes"}>{fmt(cobro.monto)}{cobro.base ? " *" : ""}</span> : <span style={{ color: C.faint }}>—</span>}</Td>
+                   <Td><span style={{ fontWeight: 600 }}>{fmt(pago)}</span></Td>
+                   <Td>{cobro ? <span style={{ color: cobro.monto - pago < 0 ? "#B42318" : C.text }}>{margenTxt(cobro.monto, pago)}</span> : "—"}</Td>
+                   <Td>{usos || <span style={{ color: C.faint }}>0</span>}</Td>
+                   <Td>{r.notas || "—"}</Td>
+                   <RowActions onEdit={() => openEdit(r)} onDelete={() => remove(r)} />
+                 </tr>
+               );
+             })}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ fontSize: 12, color: C.muted, marginTop: 10, lineHeight: 1.6 }}>
+        Cada ruta se paga por separado (dos rutas el mismo día se pagan dos veces). La semana de nómina va de domingo a sábado y se paga el sábado:
+        lo que se trabajó desde el domingo y aún no se paga se resta en “Si dejo de operar hoy” (Flujo de caja). Lo que paga el cliente sale de su tarifa en Clientes; * = tarifa base.
+      </div>
+    </div>
+  );
+}
+
 // ─── MÓDULO ESTADO DE RESULTADOS ──────────────────────────────────────────
 // Rendimiento por corte del cliente (26 al 25), todo sin IVA:
 //   Ingresos  = facturas − notas de crédito del corte (lo devengado, se haya cobrado o no)
@@ -3006,7 +3253,32 @@ const GASTO_NO_PAGADO = ["Por pagar", "En revisión"];
 // Lo que deposita el cliente por cada peso sin IVA: + 16% IVA − 4% IVA retenido − 1.25% ISR retenido
 const FACTOR_DEPOSITO = 1 + IVA_PCT / 100 - 0.04 - RET_ISR_CLIENTE;
 
-function calcFlujoCaja({ estado, ingresos, gastos, prestamos, movimientos, hoy }) {
+// ─── TABULADOR: pago al operador por ruta ────────────────────────────────
+// Cada ruta se busca por cliente + operador + tipo de unidad (el de su unidad en Unidades).
+const normTab  = (s) => (s || "").toString().trim().toLowerCase();
+const claveTab = (cliente, operador, tipo) => `${normTab(cliente)}|${normTab(operador)}|${normTab(tipo)}`;
+const mapaUnidades = (unidades) => new Map((unidades || []).map(u => [normTab(u.economico), u]));
+const tipoDeRuta = (ruta, porEco) => porEco.get(normTab(ruta.unidad_id))?.tipo_unidad || "";
+
+// Nómina trabajada que aún no se paga: la semana va de domingo a sábado y se paga el sábado,
+// así que son las rutas desde el domingo hasta hoy, cada una a lo que dice el tabulador.
+// Si hoy es sábado y ya se capturó nómina con fecha de hoy, la semana ya está pagada.
+function calcNominaPendiente({ rutas, unidades, tabulador, gastos, hoy }) {
+  const d = new Date(hoy + "T12:00:00Z");
+  const desde = new Date(d - d.getUTCDay() * 864e5).toISOString().slice(0, 10);
+  const pagadaHoy = d.getUTCDay() === 6 && (gastos || []).some(g => g.tipo_gasto === "Nómina" && g.fecha === hoy);
+  const porEco = mapaUnidades(unidades);
+  const tab = new Map((tabulador || []).map(t => [claveTab(t.cliente_id, t.operador, t.tipo_unidad), parseFloat(t.pago_operador) || 0]));
+  let monto = 0, rutasN = 0, sinTarifa = 0;
+  if (!pagadaHoy) (rutas || []).filter(r => r.fecha && r.fecha >= desde && r.fecha <= hoy).forEach(r => {
+    rutasN++;
+    const k = claveTab(r.cliente_id, r.operador, tipoDeRuta(r, porEco));
+    if (tab.has(k)) monto += tab.get(k); else sinTarifa++;
+  });
+  return { monto, rutas: rutasN, sinTarifa, desde, pagadaHoy, conTabulador: (tabulador || []).length > 0 };
+}
+
+function calcFlujoCaja({ estado, ingresos, gastos, prestamos, movimientos, hoy, rutas = [], unidades = [], tabulador = [] }) {
   const n = v => parseFloat(v) || 0;
   const ev = [];
   const add = (fecha, monto, cat) => { if (fecha && fecha <= hoy && monto) ev.push({ fecha, monto, cat }); };
@@ -3166,11 +3438,12 @@ function calcFlujoCaja({ estado, ingresos, gastos, prestamos, movimientos, hoy }
   const prestPorPagar = (prestamos || []).filter(p => p.estatus !== "Pagado" && p.estatus !== "Cancelado" && p.fecha_recepcion && p.fecha_recepcion <= hoy)
     .reduce((s, p) => s + (n(p.monto_pago) || n(p.monto_recibido)), 0);
   const recuperar = Math.max(0, Otorg);
-  const cierreSinImp = saldo + cobrarFact + sinFactBase * FACTOR_DEPOSITO + recuperar - porPagarMonto - prestPorPagar;
+  const nomina = calcNominaPendiente({ rutas, unidades, tabulador, gastos, hoy });
+  const cierreSinImp = saldo + cobrarFact + sinFactBase * FACTOR_DEPOSITO + recuperar - porPagarMonto - prestPorPagar - nomina.monto;
   const impCierre = impPendiente + (cobrarFactBase + sinFactBase) * TASA_IMPUESTOS_CAJA;
   const siCierro = {
     caja: saldo, cobrarFact, cobrarFactN, sinFact: sinFactBase * FACTOR_DEPOSITO, sinFactDet, recuperar,
-    porPagar: porPagarMonto, prestamos: prestPorPagar, sinImp: cierreSinImp, impuestos: impCierre, conImp: cierreSinImp - impCierre,
+    porPagar: porPagarMonto, prestamos: prestPorPagar, nomina, sinImp: cierreSinImp, impuestos: impCierre, conImp: cierreSinImp - impCierre,
   };
 
   return {
@@ -3502,15 +3775,15 @@ function TooltipResultados({ active, payload }) {
   );
 }
 
-function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimientos, movimientosFaltante, reloadMovimientos, desde, hasta }) {
+function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimientos, movimientosFaltante, reloadMovimientos, desde, hasta, unidades, tabulador }) {
   const hoy = new Date().toISOString().slice(0, 10);
   const r = useMemo(
     () => calcEstadoMensual({ ingresos, gastos, prestamos, rutas, maniobras, hoy }),
     [ingresos, gastos, prestamos, rutas, maniobras, hoy]
   );
   const flujo = useMemo(
-    () => calcFlujoCaja({ estado: r, ingresos, gastos, prestamos, movimientos, hoy }),
-    [r, ingresos, gastos, prestamos, movimientos, hoy]
+    () => calcFlujoCaja({ estado: r, ingresos, gastos, prestamos, movimientos, hoy, rutas, unidades, tabulador }),
+    [r, ingresos, gastos, prestamos, movimientos, hoy, rutas, unidades, tabulador]
   );
   const analisis = useMemo(() => calcAnalisis({ estado: r, flujo, ingresos, hoy }), [r, flujo, ingresos, hoy]);
   const [sel, setSel] = useState(null);
@@ -3868,10 +4141,13 @@ function SiDejoDeOperar({ cierre: c }) {
     { label: `Facturas emitidas sin cobrar${c.cobrarFactN ? ` (${c.cobrarFactN})` : ""}`, monto: c.cobrarFact, nota: "lo que depositaría el cliente, ya con IVA y retenciones" },
     { label: "Trabajo hecho sin facturar", monto: c.sinFact, nota: c.sinFactDet.length ? c.sinFactDet.map(x => `${nombreCorte(x.corte)} ${fmtEntero(x.base)} sin IVA`).join(" · ") : "rutas de los últimos cortes que aún no se facturan" },
     ...(c.recuperar > 0.5 ? [{ label: "Préstamos que hizo la empresa, por recuperar", monto: c.recuperar }] : []),
-    ...(c.porPagar > 0.5 ? [{ label: "Gastos por pagar", monto: -c.porPagar }] : []),
-    ...(c.prestamos > 0.5 ? [{ label: "Préstamos recibidos por liquidar (con interés)", monto: -c.prestamos }] : []),
+    ...(c.porPagar > 0.5 ? [{ label: "Gastos por pagar", monto: -c.porPagar, resta: true }] : []),
+    ...(c.prestamos > 0.5 ? [{ label: "Préstamos recibidos por liquidar (con interés)", monto: -c.prestamos, resta: true }] : []),
+    ...(c.nomina.conTabulador ? [{ label: "Nómina de esta semana sin pagar", monto: -c.nomina.monto, resta: true,
+      nota: c.nomina.pagadaHoy ? "la nómina de esta semana ya se capturó hoy"
+        : `${c.nomina.rutas} ruta${c.nomina.rutas !== 1 ? "s" : ""} desde el domingo ${fechaLarga(c.nomina.desde)}, según el Tabulador${c.nomina.sinTarifa ? ` · ${c.nomina.sinTarifa} sin pago en el Tabulador (no se restan)` : ""}` }] : []),
     { label: "Si dejo de operar hoy · sin impuestos", monto: c.sinImp, total: true },
-    { label: "Impuestos estimados", monto: -c.impuestos, nota: "ISR + IVA de lo ya cobrado sin pago capturado y de lo que falta cobrar" },
+    { label: "Impuestos estimados", monto: -c.impuestos, resta: true, nota: "ISR + IVA de lo ya cobrado sin pago capturado y de lo que falta cobrar" },
     { label: "Si dejo de operar hoy · con impuestos", monto: c.conImp, total: true },
   ];
   const cifra = (label, v, color) => (
@@ -3882,7 +4158,8 @@ function SiDejoDeOperar({ cierre: c }) {
   );
   return (
     <Tarjeta titulo="Si dejo de operar hoy" sub="Lo que tendrías cuando el cliente te pague todo lo que te debe y tú pagues lo que debes"
-      pie="Todavía no se resta la nómina de los días ya trabajados que no se ha pagado: se calculará sola con el Tabulador de pagos por operador.">
+      pie={!c.nomina.conTabulador ? "Todavía no se resta la nómina de los días ya trabajados que no se ha pagado: captura en el Tabulador cuánto se le paga a cada operador por ruta y se restará sola."
+        : c.nomina.sinTarifa ? "Para que la nómina pendiente sea exacta, captura en el Tabulador el pago de las rutas que faltan." : null}>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
         {cifra("Sin impuestos", c.sinImp, COLOR_CAJA)}
         {cifra("Con impuestos", c.conImp, COLOR_CAJA_IMP)}
@@ -3890,7 +4167,7 @@ function SiDejoDeOperar({ cierre: c }) {
       {filas.map(f => (
         <div key={f.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, padding: "9px 0", borderBottom: `1px solid ${C.borderSoft}`, borderTop: f.total ? `1.5px solid ${C.text}` : undefined, fontSize: 13 }}>
           <span style={{ minWidth: 0 }}>
-            <span style={{ fontWeight: f.total || f.fuerte ? 600 : 400, color: C.text }}>{!f.total && !f.fuerte ? (f.monto < 0 ? "− " : "+ ") : ""}{f.label}</span>
+            <span style={{ fontWeight: f.total || f.fuerte ? 600 : 400, color: C.text }}>{!f.total && !f.fuerte ? (f.resta ? "− " : "+ ") : ""}{f.label}</span>
             {f.nota && <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{f.nota}</div>}
           </span>
           <span style={{ whiteSpace: "nowrap", fontWeight: f.total || f.fuerte ? 600 : 400, color: f.monto < -0.5 ? "#B42318" : C.text, fontVariantNumeric: "tabular-nums" }}>{fmtEntero(f.monto)}</span>
@@ -4094,7 +4371,7 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
 // Quién cambió qué y cuándo, con el valor anterior y el nuevo. La escribe la base de datos
 // (supabase/bitacora.sql), así que registra los cambios hechos desde cualquier lugar.
 const ACCIONES = { INSERT: "Alta", UPDATE: "Cambio", DELETE: "Borrado" };
-const NOMBRE_TABLA = { rutas: "Rutas", gastos: "Gastos", ingresos: "Ingresos", prestamos: "Préstamos", clientes: "Clientes", operadores: "Operadores", unidades: "Unidades", maniobras: "Maniobras", movimientos_caja: "Movimientos de caja", alertas_revisadas: "Alertas revisadas" };
+const NOMBRE_TABLA = { rutas: "Rutas", gastos: "Gastos", ingresos: "Ingresos", prestamos: "Préstamos", clientes: "Clientes", operadores: "Operadores", unidades: "Unidades", maniobras: "Maniobras", movimientos_caja: "Movimientos de caja", alertas_revisadas: "Alertas revisadas", tabulador: "Tabulador" };
 const CAMPOS_RESUMEN = ["fecha", "concepto", "factura", "periodo", "nombre", "operador", "cliente_id", "monto", "siniva", "flete_siniva", "tipo_gasto", "tipo", "estatus"];
 const LOTE_BITACORA = 300;
 
@@ -5922,6 +6199,8 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
   const [movimientosFaltante, setMovimientosFaltante] = useState(false);
   const [revisadas, setRevisadas] = useState([]);
   const [revisadasFaltante, setRevisadasFaltante] = useState(false);
+  const [tabulador, setTabulador] = useState(null);
+  const [tabuladorFaltante, setTabuladorFaltante] = useState(false);
 
   // ── Fetch all tables ──────────────────────────────────────────────────
   const fetchTable = useCallback(async (table, setter) => {
@@ -5955,6 +6234,12 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
     setRevisadasFaltante(!!error);
     setRevisadas(error ? [] : (data || []));
   }, []);
+  const reloadTabulador = useCallback(async () => {
+    const { data, error } = await fetchAll("tabulador");
+    setTabuladorFaltante(!!error);
+    setTabulador(error ? [] : (data || []));
+    if (error) console.error("Error fetching tabulador:", error.message);
+  }, []);
 
   // Initial load — fetch everything on mount
   useEffect(() => {
@@ -5968,13 +6253,14 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
     reloadManiobras();
     reloadMovimientos();
     reloadRevisadas();
+    reloadTabulador();
   }, []);
 
   // Alertas: se calculan aquí una vez para el contador del menú, el dashboard y el módulo Alertas
   const hoyG = new Date().toISOString().slice(0, 10);
   const cargado = !!(ingresos && gastos && rutas && prestamos);
   const estadoG = useMemo(() => calcEstadoMensual({ ingresos: ingresos || [], gastos: gastos || [], prestamos: prestamos || [], rutas: rutas || [], maniobras: maniobras || [], hoy: hoyG }), [ingresos, gastos, prestamos, rutas, maniobras, hoyG]);
-  const flujoG = useMemo(() => calcFlujoCaja({ estado: estadoG, ingresos: ingresos || [], gastos: gastos || [], prestamos: prestamos || [], movimientos: movimientos || [], hoy: hoyG }), [estadoG, ingresos, gastos, prestamos, movimientos, hoyG]);
+  const flujoG = useMemo(() => calcFlujoCaja({ estado: estadoG, ingresos: ingresos || [], gastos: gastos || [], prestamos: prestamos || [], movimientos: movimientos || [], hoy: hoyG, rutas: rutas || [], unidades: unidades || [], tabulador: tabulador || [] }), [estadoG, ingresos, gastos, prestamos, movimientos, hoyG, rutas, unidades, tabulador]);
   const alertasG = useMemo(() => cargado
     ? calcAlertas({ estado: estadoG, flujo: flujoG, rutas: rutas || [], gastos: gastos || [], hoy: hoyG, revisadas: new Set(revisadas.map(x => x.clave)) })
     : [], [cargado, estadoG, flujoG, rutas, gastos, hoyG, revisadas]);
@@ -6295,7 +6581,8 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
         {/* MODULE CONTENT */}
         <div style={{ flex: 1, padding: `16px ${pad0} 40px` }}>
           {mod === "dashboard"  && <ModDashboard  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} prestamos={prestamos || []} estado={estadoG} flujo={flujoG} alertas={alertasG} irA={irA} desde={desde} hasta={hasta} />}
-          {mod === "resultados" && <ModResultados ingresos={ingresos || []} gastos={gastos || []} prestamos={prestamos || []} rutas={rutas || []} maniobras={maniobras || []} movimientos={movimientos || []} movimientosFaltante={movimientosFaltante} reloadMovimientos={reloadMovimientos} desde={desde} hasta={hasta} />}
+          {mod === "resultados" && <ModResultados ingresos={ingresos || []} gastos={gastos || []} prestamos={prestamos || []} rutas={rutas || []} maniobras={maniobras || []} movimientos={movimientos || []} movimientosFaltante={movimientosFaltante} reloadMovimientos={reloadMovimientos} desde={desde} hasta={hasta} unidades={unidades || []} tabulador={tabulador || []} />}
+          {mod === "tabulador"  && <ModTabulador data={tabulador} reload={reloadTabulador} tablaFaltante={tabuladorFaltante} clientes={clientes || []} operadores={operadores || []} unidades={unidades || []} rutas={rutas || []} gastos={gastos || []} />}
           {mod === "bitacora"   && <ModBitacora />}
           {mod === "alertas"    && <ModAlertas alertas={alertasG} revisadas={revisadas} revisadasFaltante={revisadasFaltante} irA={irA} recargar={{ revisadas: reloadRevisadas }} />}
           {mod === "cuenta"     && <ModCuenta usuario={usuario} onNombre={nombre => onUsuario && onUsuario(u => ({ ...u, nombre }))} />}
