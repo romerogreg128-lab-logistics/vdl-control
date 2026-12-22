@@ -2985,18 +2985,26 @@ function calcEstadoMensual({ ingresos, gastos, prestamos, rutas, maniobras, hoy 
 }
 
 // ─── FLUJO DE CAJA ────────────────────────────────────────────────────────
-// Lo que realmente entra y sale del banco, día por día:
-//   + depósitos del cliente (el monto cobrado real o, si no se capturó, el neto de la factura)
-//   + préstamos recibidos y aportaciones del dueño
-//   − todos los gastos pagados, incluidos préstamos otorgados, pagos de préstamo y retiros
-//   − impuestos: los capturados como gasto "Impuesto"; los meses sin captura se estiman sobre lo
-//     cobrado (ISR: TASA_SAT menos lo que ya retiene el cliente; IVA: 16% − 4% retenido) y se
-//     pagan el 17 del mes siguiente
-// Si la caja quedara negativa, esa diferencia la cubrió el dueño y cuenta como aportación.
+// La caja es el dinero que realmente hay, en tiempo real (día por día, hasta hoy):
+//   caja de hoy = caja anterior + lo que entra − lo que se pagó
+//   Entra: depósitos del cliente (el monto cobrado real o, si no se capturó, el neto de la factura),
+//          préstamos recibidos y aportaciones del dueño
+//   Sale:  gastos pagados (su monto real), préstamos otorgados, pagos de préstamo, impuestos
+//          capturados como gasto "Impuesto" y retiros. Un gasto "Por pagar" o "En revisión" no sale.
+// Si la caja quedara negativa, el dueño puso la diferencia: la caja vuelve a $0 y lo puesto se anota
+// aparte como inversión del dueño (no se resta de la caja).
+// Dos estimaciones:
+//   sin impuestos = solo lo registrado
+//   con impuestos = además aparta el ISR + IVA estimado de lo cobrado en los meses sin pago capturado
+//                   (ISR: TASA_SAT menos lo que ya retiene el cliente; IVA: 16% − 4% retenido, menos
+//                   el IVA de gastos con factura), que se paga el 17 del mes siguiente
 const RET_ISR_CLIENTE  = 0.0125;
 const IVA_NETO_COBRADO = 0.12;
 const TASA_IMPUESTOS_CAJA = TASA_SAT - RET_ISR_CLIENTE + IVA_NETO_COBRADO;
 const CAT_ENTRADA = ["cobros", "prestamos", "aportaciones"];
+const GASTO_NO_PAGADO = ["Por pagar", "En revisión"];
+// Lo que deposita el cliente por cada peso sin IVA: + 16% IVA − 4% IVA retenido − 1.25% ISR retenido
+const FACTOR_DEPOSITO = 1 + IVA_PCT / 100 - 0.04 - RET_ISR_CLIENTE;
 
 function calcFlujoCaja({ estado, ingresos, gastos, prestamos, movimientos, hoy }) {
   const n = v => parseFloat(v) || 0;
@@ -3004,7 +3012,9 @@ function calcFlujoCaja({ estado, ingresos, gastos, prestamos, movimientos, hoy }
   const add = (fecha, monto, cat) => { if (fecha && fecha <= hoy && monto) ev.push({ fecha, monto, cat }); };
   // Para el puente entre utilidad y caja
   let F = 0, D = 0, Bc = 0, notaCash = 0, Pin = 0, G = 0, Otorg = 0, PagoPrest = 0, ImpReal = 0, Aexpl = 0, Retiros = 0;
-  const baseMes = {};
+  let porPagarN = 0, porPagarMonto = 0, porPagarOper = 0;
+  const baseMes = {}, ivaAcredMes = {};
+  const depositos = []; // { fecha, ym, base } para repartir el impuesto estimado de cada mes
 
   (ingresos || []).filter(x => x.estatus !== "Cancelado").forEach(x => {
     const c = corteFactura(x), s = x.tipo === "NC" ? -1 : 1;
@@ -3016,29 +3026,30 @@ function calcFlujoCaja({ estado, ingresos, gastos, prestamos, movimientos, hoy }
     if (c === CORTE_NOTA) { notaCash += dep; return; }
     const base = s * n(x.siniva) * (n(x.coniva) > 0 ? Math.abs(dep) / n(x.coniva) : 1);
     D += dep; Bc += base;
-    baseMes[fecha.slice(0, 7)] = (baseMes[fecha.slice(0, 7)] || 0) + base;
+    const ym = fecha.slice(0, 7);
+    baseMes[ym] = (baseMes[ym] || 0) + base;
+    depositos.push({ fecha, ym, base });
   });
 
   // Mismo rango de fechas que el estado de resultados: los gastos fuera de rango se marcan allá
   const primero = estado.primero;
   (gastos || []).forEach(x => {
     if (!x.fecha || x.fecha > hoy || (primero && x.fecha < inicioCorte(primero))) return;
-    const monto = n(x.siniva) || n(x.monto);
+    // Lo que realmente salió del banco: el monto pagado (con IVA si la factura lo trae)
+    const monto = n(x.monto) || n(x.coniva) || n(x.siniva);
+    if (GASTO_NO_PAGADO.includes(x.estatus_pago)) {
+      porPagarN++; porPagarMonto += monto;
+      if (![GASTO_PRESTAMO_OTORGADO, GASTO_PAGO_PRESTAMO, GASTO_IMPUESTO].includes(x.tipo_gasto)) porPagarOper += monto;
+      return;
+    }
     if (x.tipo_gasto === GASTO_PRESTAMO_OTORGADO) { Otorg += monto; add(x.fecha, -monto, "otorgados"); }
     else if (x.tipo_gasto === GASTO_PAGO_PRESTAMO) { PagoPrest += monto; add(x.fecha, -monto, "pagosPrestamo"); }
     else if (x.tipo_gasto === GASTO_IMPUESTO) { ImpReal += monto; add(x.fecha, -monto, "impuestos"); }
-    else { G += monto; add(x.fecha, -monto, "gastos"); }
-  });
-
-  // Impuestos estimados de los meses en que no se capturó ningún pago real
-  const mesesConPago = new Set((gastos || []).filter(x => x.tipo_gasto === GASTO_IMPUESTO && x.fecha).map(x => x.fecha.slice(0, 7)));
-  let impEstPagado = 0, impPorPagar = 0;
-  Object.entries(baseMes).forEach(([ym, base]) => {
-    const pago = `${corteMover(ym, 1)}-17`;
-    if (mesesConPago.has(pago.slice(0, 7))) return;
-    const monto = base * TASA_IMPUESTOS_CAJA;
-    if (pago <= hoy) { impEstPagado += monto; add(pago, -monto, "impuestos"); }
-    else impPorPagar += monto;
+    else {
+      G += monto; add(x.fecha, -monto, "gastos");
+      const iva = n(x.coniva) - n(x.siniva);
+      if (n(x.siniva) > 0 && iva > 0) ivaAcredMes[x.fecha.slice(0, 7)] = (ivaAcredMes[x.fecha.slice(0, 7)] || 0) + iva;
+    }
   });
 
   (prestamos || []).filter(p => p.estatus !== "Cancelado" && p.fecha_recepcion && p.fecha_recepcion <= hoy)
@@ -3050,52 +3061,124 @@ function calcFlujoCaja({ estado, ingresos, gastos, prestamos, movimientos, hoy }
     else if (x.tipo === "Saldo en banco") checkpoints.push(x);
   });
 
+  // Impuesto estimado de cada mes cobrado sin pago capturado (se paga el 17 del mes siguiente).
+  // Se va apartando conforme entra cada depósito, en proporción a lo cobrado.
+  const mesesConPago = new Set((gastos || []).filter(x => x.tipo_gasto === GASTO_IMPUESTO && x.fecha && !GASTO_NO_PAGADO.includes(x.estatus_pago)).map(x => x.fecha.slice(0, 7)));
+  const impMes = {};
+  let impVencido = 0, impPorPagar = 0;
+  Object.entries(baseMes).forEach(([ym, base]) => {
+    const pago = `${corteMover(ym, 1)}-17`;
+    if (mesesConPago.has(pago.slice(0, 7))) return;
+    const isr = base * (TASA_SAT - RET_ISR_CLIENTE);
+    const iva = Math.max(0, base * IVA_NETO_COBRADO - (ivaAcredMes[ym] || 0));
+    impMes[ym] = { total: isr + iva, base, pago };
+    if (pago <= hoy) impVencido += isr + iva; else impPorPagar += isr + iva;
+  });
+  const apartados = depositos.filter(d => impMes[d.ym] && impMes[d.ym].base)
+    .map(d => ({ fecha: d.fecha, monto: impMes[d.ym].total * d.base / impMes[d.ym].base }));
+
   // Día por día; el mismo día primero entra el dinero y luego sale
   ev.sort((a, b) => a.fecha.localeCompare(b.fecha) || b.monto - a.monto);
+  apartados.sort((a, b) => a.fecha.localeCompare(b.fecha));
   const porCorte = {};
   const fila = c => (porCorte[c] ||= { corte: c, cobros: 0, prestamos: 0, aportaciones: 0, aportNecesaria: 0, gastos: 0, otorgados: 0, pagosPrestamo: 0, retiros: 0, impuestos: 0 });
   const historia = [];
-  let saldo = 0, aportNecesaria = 0;
+  const serie = []; // un punto por día con movimiento: entra, sale, aporte del dueño, caja y caja con impuestos
+  let saldo = 0, aportNecesaria = 0, apartado = 0, ia = 0;
   ev.forEach(e => {
     const f = fila(corteDeFecha(e.fecha));
     f[e.cat] += e.monto;
     saldo += e.monto;
-    if (saldo < -0.005) { f.aportNecesaria += -saldo; aportNecesaria += -saldo; saldo = 0; }
+    let aporte = 0;
+    if (saldo < -0.005) { aporte = -saldo; f.aportNecesaria += aporte; aportNecesaria += aporte; saldo = 0; }
     f.cierre = saldo;
     historia.push([e.fecha, saldo]);
+    while (ia < apartados.length && apartados[ia].fecha <= e.fecha) apartado += apartados[ia++].monto;
+    const ult = serie[serie.length - 1];
+    const p = ult && ult.fecha === e.fecha ? ult : (serie.push({ fecha: e.fecha, entra: 0, sale: 0, aporte: 0 }), serie[serie.length - 1]);
+    if (e.monto > 0) p.entra += e.monto; else p.sale -= e.monto;
+    p.aporte += aporte;
+    p.caja = saldo;
+    p.conImp = saldo - apartado;
   });
+  // Inversión del dueño acumulada en cada punto (aportaciones capturadas + lo que puso cuando faltó, − retiros)
+  {
+    let inv = 0;
+    const movDueno = ev.filter(e => e.cat === "aportaciones" || e.cat === "retiros");
+    let im = 0;
+    serie.forEach(p => {
+      while (im < movDueno.length && movDueno[im].fecha <= p.fecha) inv += movDueno[im++].monto;
+      inv += p.aporte;
+      p.inversion = inv;
+    });
+  }
   const saldoAl = (fecha) => { let s = 0; for (const [f, v] of historia) { if (f > fecha) break; s = v; } return s; };
+  const apartadoAl = (fecha) => apartados.reduce((s, a) => a.fecha <= fecha ? s + a.monto : s, 0);
+  const impPendiente = impVencido + impPorPagar;
 
-  // Una fila por corte del estado de resultados, con la caja acumulada
+  // Una fila por corte del estado de resultados, con la caja al cierre (sin y con impuestos)
   let cierre = 0, utilAcum = 0;
   const lista = estado.lista.filter(m => inicioCorte(m.corte) <= hoy).map(m => {
     const f = porCorte[m.corte] || fila(m.corte);
     if (f.cierre != null) cierre = f.cierre;
     utilAcum += m.utilNeta;
+    const finC = finCorte(m.corte) < hoy ? finCorte(m.corte) : hoy;
     const entradas = f.cobros + f.prestamos + f.aportaciones + f.aportNecesaria;
     const salidas  = f.gastos + f.otorgados + f.pagosPrestamo + f.retiros + f.impuestos; // negativos
-    return { ...f, corte: m.corte, enCurso: m.enCurso, entradas, salidas, neto: entradas + salidas, caja: cierre, utilAcum };
+    return { ...f, corte: m.corte, enCurso: m.enCurso, entradas, salidas, neto: entradas + salidas, caja: cierre, cajaConImp: cierre - apartadoAl(finC), utilAcum };
   });
 
-  // Puente: de la utilidad acumulada a la caja (cuadra al peso por construcción)
+  // Puente: de la utilidad acumulada a la caja real (cuadra al peso por construcción)
   const U   = estado.lista.reduce((s, m) => s + m.utilNeta, 0);
   const Int = estado.lista.reduce((s, m) => s + m.intereses, 0);
   const puente = [
     { label: "Utilidad neta acumulada", monto: U, total: true },
     { label: "Facturado que el cliente aún no paga (reinvertido en el cliente)", monto: -(F - Bc) },
-    { label: "Impuestos e IVA cobrados que aún no se pagan al SAT", monto: (D - Bc) + TASA_SAT * F - ImpReal - impEstPagado },
+    { label: "Impuestos e IVA cobrados que aún no se registran como pagados al SAT", monto: (D - Bc) + TASA_SAT * F - ImpReal },
+    { label: "Gastos registrados que aún no se pagan", monto: porPagarOper },
     { label: "Préstamos recibidos aún por pagar (con su interés)", monto: Pin + Int - PagoPrest },
     { label: "Dinero prestado por la empresa (por recuperar)", monto: -Otorg },
-    { label: "Aportaciones del dueño menos retiros", monto: Aexpl + aportNecesaria - Retiros },
+    { label: "Inversión inicial calculada (lo que puso el dueño, menos retiros)", monto: Aexpl + aportNecesaria - Retiros },
     { label: "Entradas que no son ingreso (pagos de más)", monto: notaCash },
   ].filter(p => p.total || Math.abs(p.monto) >= 0.5);
   const otros = saldo - puente.reduce((s, p) => s + p.monto, 0);
-  if (Math.abs(otros) >= 1) puente.push({ label: "Otros (facturas pagadas sin corte)", monto: otros });
-  puente.push({ label: "Caja hoy", monto: saldo, total: true });
+  if (Math.abs(otros) >= 1) puente.push({ label: "Otros ajustes (facturas pagadas sin corte, diferencias de IVA)", monto: otros });
+  puente.push({ label: "Caja real hoy", monto: saldo, total: true });
+
+  // Si dejo de operar hoy: caja + lo que me deben − lo que debo
+  //   Me deben: facturas emitidas sin cobrar (lo que depositaría el cliente), trabajo hecho sin facturar
+  //             (rutas que superan lo facturado en los últimos 3 cortes cerrados y en el corte en curso,
+  //             la misma regla de la alerta "Falta facturar") y préstamos que hizo la empresa
+  //   Debo:     gastos por pagar y préstamos recibidos sin liquidar (con su interés)
+  //   Con impuestos: además el ISR + IVA estimado de lo cobrado sin pago capturado y de lo que falta cobrar
+  let cobrarFact = 0, cobrarFactBase = 0, cobrarFactN = 0;
+  (ingresos || []).filter(x => x.estatus !== "Pagado" && x.estatus !== "Cancelado").forEach(x => {
+    const s = x.tipo === "NC" ? -1 : 1;
+    cobrarFact += s * (n(x.coniva) || n(x.siniva) * FACTOR_DEPOSITO);
+    if (corteFactura(x) !== CORTE_NOTA) cobrarFactBase += s * n(x.siniva);
+    if (s > 0) cobrarFactN++;
+  });
+  const sinFactDet = [
+    ...estado.lista.filter(m => m.cerrado).slice(-3).filter(m => m.operado > 0 && m.operado - m.facturas > m.operado * 0.01),
+    ...estado.lista.filter(m => m.enCurso && m.operado - m.facturas > 0.5),
+  ].map(m => ({ corte: m.corte, base: m.operado - m.facturas, monto: (m.operado - m.facturas) * FACTOR_DEPOSITO }));
+  const sinFactBase = sinFactDet.reduce((s, x) => s + x.base, 0);
+  const prestPorPagar = (prestamos || []).filter(p => p.estatus !== "Pagado" && p.estatus !== "Cancelado" && p.fecha_recepcion && p.fecha_recepcion <= hoy)
+    .reduce((s, p) => s + (n(p.monto_pago) || n(p.monto_recibido)), 0);
+  const recuperar = Math.max(0, Otorg);
+  const cierreSinImp = saldo + cobrarFact + sinFactBase * FACTOR_DEPOSITO + recuperar - porPagarMonto - prestPorPagar;
+  const impCierre = impPendiente + (cobrarFactBase + sinFactBase) * TASA_IMPUESTOS_CAJA;
+  const siCierro = {
+    caja: saldo, cobrarFact, cobrarFactN, sinFact: sinFactBase * FACTOR_DEPOSITO, sinFactDet, recuperar,
+    porPagar: porPagarMonto, prestamos: prestPorPagar, sinImp: cierreSinImp, impuestos: impCierre, conImp: cierreSinImp - impCierre,
+  };
 
   return {
-    lista, puente, caja: saldo, aportNecesaria, aportaciones: Aexpl, retiros: Retiros,
-    porCobrar: F - Bc, impPorPagar, impEstimado: impEstPagado, impReal: ImpReal,
+    cierre: siCierro,
+    lista, puente, serie, caja: saldo, cajaConImp: saldo - impPendiente,
+    aportNecesaria, aportaciones: Aexpl, retiros: Retiros, inversion: Aexpl + aportNecesaria - Retiros,
+    porCobrar: F - Bc, impPorPagar, impVencido, impPendiente, impReal: ImpReal,
+    porPagar: { n: porPagarN, monto: porPagarMonto },
     checkpoints: checkpoints.map(x => ({ ...x, calculado: saldoAl(x.fecha), diferencia: n(x.monto) - saldoAl(x.fecha) }))
       .sort((a, b) => b.fecha.localeCompare(a.fecha)),
   };
@@ -3151,7 +3234,7 @@ function calcAnalisis({ estado, flujo, ingresos, hoy }) {
 
   if (flujo) {
     const U = estado.lista.reduce((s, m) => s + m.utilNeta, 0);
-    out.push({ tono: "info", titulo: `De ${fmtEntero(U)} de utilidad acumulada, ${fmtEntero(flujo.porCobrar)} siguen en facturas por cobrar y la caja calculada es ${fmtEntero(flujo.caja)}`,
+    out.push({ tono: "info", titulo: `De ${fmtEntero(U)} de utilidad acumulada, ${fmtEntero(flujo.porCobrar)} siguen en facturas por cobrar y la caja real es ${fmtEntero(flujo.caja)} (con impuestos ${fmtEntero(flujo.cajaConImp)})`,
       detalle: `La utilidad no es dinero disponible hasta que el cliente paga. La pestaña Flujo de caja muestra el cuadre completo, peso por peso.` });
   }
 
@@ -3202,7 +3285,7 @@ function calcAlertas({ estado, flujo, rutas, gastos, hoy, revisadas }) {
     accion: { modulo: "resultados", label: "Ver estado de resultados" } }));
   if (flujo && flujo.caja < flujo.impPorPagar)
     out.push({ id: "caja-impuestos", nivel: "critica", titulo: "La caja no alcanza para los impuestos del 17",
-      detalle: `Caja calculada ${fmtEntero(flujo.caja)} contra ${fmtEntero(flujo.impPorPagar)} estimados de ISR e IVA.`,
+      detalle: `Caja real ${fmtEntero(flujo.caja)} contra ${fmtEntero(flujo.impPorPagar)} estimados de ISR e IVA.`,
       accion: { modulo: "resultados", label: "Ver flujo de caja" } });
 
   const ult = cerr.slice(-3);
@@ -3328,9 +3411,10 @@ async function descargarLibroExcel(corte, ctx) {
     ["Aportaciones del dueño", d.flujo.aportaciones + d.flujo.aportNecesaria],
     ["Gastos pagados", d.flujo.gastos], ["Préstamos otorgados", d.flujo.otorgados],
     ["Pagos de préstamos", d.flujo.pagosPrestamo], ["Retiros del dueño", d.flujo.retiros],
-    ["Impuestos (reales o estimados)", d.flujo.impuestos],
-    ["Flujo neto del corte", d.flujo.neto], ["Caja al cierre del corte", d.flujo.caja],
-  ].map(r => r.map(v => typeof v === "number" ? Math.round(v * 100) / 100 : v)), [34, 16]);
+    ["Impuestos pagados (registrados)", d.flujo.impuestos],
+    ["Flujo neto del corte", d.flujo.neto], ["Caja real al cierre del corte", d.flujo.caja],
+    ["Caja con impuestos estimados al cierre", d.flujo.cajaConImp],
+  ].map(r => r.map(v => typeof v === "number" ? Math.round(v * 100) / 100 : v)), [38, 16]);
   hoja("Ingresos", [
     ["Folio", "Tipo", "Descripción", "Fecha factura", "Sin IVA", "Neto a depositar", "Estatus", "Fecha de pago", "Monto cobrado"],
     ...d.facturas.map(f => [f.folio, f.tipo, f.descripcion, f.fecha, f.siniva, f.neto, f.estatus, f.pago, f.cobrado]),
@@ -3378,8 +3462,8 @@ ${d.resultados.map(([c, v, tot]) => `<tr class="${tot ? "tot" : ""}"><td>${escHt
 ${d.flujo ? `<h2>Flujo de caja del corte</h2><table class="resumen"><tbody>
 ${[["Cobrado al cliente", d.flujo.cobros], ["Préstamos recibidos", d.flujo.prestamos], ["Aportaciones del dueño", d.flujo.aportaciones + d.flujo.aportNecesaria],
    ["Gastos pagados", d.flujo.gastos], ["Préstamos otorgados y pagos de préstamo", d.flujo.otorgados + d.flujo.pagosPrestamo], ["Retiros del dueño", d.flujo.retiros],
-   ["Impuestos (reales o estimados)", d.flujo.impuestos]].filter(([, v]) => Math.abs(v) >= 0.5).map(([c, v]) => `<tr><td>${escHtml(c)}</td><td class="n">${$(v)}</td></tr>`).join("")}
-<tr class="tot"><td>Flujo neto</td><td class="n">${$(d.flujo.neto)}</td></tr><tr class="tot"><td>Caja al cierre</td><td class="n">${$(d.flujo.caja)}</td></tr>
+   ["Impuestos pagados (registrados)", d.flujo.impuestos]].filter(([, v]) => Math.abs(v) >= 0.5).map(([c, v]) => `<tr><td>${escHtml(c)}</td><td class="n">${$(v)}</td></tr>`).join("")}
+<tr class="tot"><td>Flujo neto</td><td class="n">${$(d.flujo.neto)}</td></tr><tr class="tot"><td>Caja real al cierre</td><td class="n">${$(d.flujo.caja)}</td></tr><tr><td>Caja con impuestos estimados al cierre</td><td class="n">${$(d.flujo.cajaConImp)}</td></tr>
 </tbody></table>` : ""}
 <h2>Libro de ingresos (${d.facturas.length})</h2>
 ${tabla(["Fecha", "Tipo", "Descripción", "Sin IVA", "Neto", "Estatus", "Pago"], d.facturas.map(f => [f.fecha, f.tipo, f.descripcion || f.folio, f.siniva, f.neto, f.estatus, f.pago]), [3, 4])}
@@ -3745,25 +3829,74 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
 }
 
 // ─── FLUJO DE CAJA (pestaña del estado de resultados) ─────────────────────
-const COLOR_CAJA = "#008300";
+// Caja real en azul y caja con impuestos en naranja: par validado para daltonismo
+const COLOR_CAJA = SERIE.azul;
 const TIPOS_MOVIMIENTO = ["Aportación", "Retiro", "Saldo en banco"];
 
+const COLOR_CAJA_IMP = SERIE.naranja;
+const fechaLarga = (s) => s ? new Date(s + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) : "";
+
+// Un día de la caja: lo que entró y salió ese día, lo que puso el dueño y cómo quedó la caja
 function TooltipCaja({ active, payload }) {
   if (!active || !payload?.length) return null;
   const x = payload[0].payload;
+  const rojo = v => v < -0.5 ? "#B42318" : undefined;
   return (
-    <div style={{ ...cajaTooltip, display: "grid", gap: 5 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, paddingBottom: 6, marginBottom: 2, borderBottom: `1px solid ${C.borderSoft}` }}>
-        <span style={{ fontWeight: 600 }}>{nombreCorte(x.corte)}</span>
-        <span style={{ color: C.muted, fontSize: 11.5 }}>{x.enCurso ? "en curso · " : ""}{rangoCorte(x.corte)}</span>
-      </div>
-      <FilaTooltip color={COLOR_CAJA} forma="area" label="Caja al cierre" valor={fmtEntero(x.caja)} colorValor={x.caja < -0.5 ? "#B42318" : undefined} fuerte />
-      <FilaTooltip color={COLOR_UTILIDAD} forma="linea" label="Utilidad acumulada" valor={fmtEntero(x.utilAcum)} colorValor={x.utilAcum < -0.5 ? "#B42318" : undefined} />
+    <div style={{ ...cajaTooltip, display: "grid", gap: 5, minWidth: 240 }}>
+      <div style={{ fontWeight: 600, paddingBottom: 6, marginBottom: 2, borderBottom: `1px solid ${C.borderSoft}` }}>{fechaLarga(x.fecha)}</div>
+      {(x.entra > 0 || x.sale > 0 || x.aporte > 0) && (
+        <div style={{ display: "grid", gap: 3, paddingBottom: 6, marginBottom: 2, borderBottom: `1px solid ${C.borderSoft}` }}>
+          {x.entra > 0 && <FilaTooltip label="Entró ese día" valor={`+${fmtEntero(x.entra)}`} />}
+          {x.sale > 0 && <FilaTooltip label="Salió ese día" valor={`−${fmtEntero(x.sale)}`} />}
+          {x.aporte > 0.5 && <FilaTooltip label="Puso el dueño (faltaba dinero)" valor={`+${fmtEntero(x.aporte)}`} colorValor={TONOS.aviso.color} />}
+        </div>
+      )}
+      <FilaTooltip color={COLOR_CAJA} forma="area" label="Caja real" valor={fmtEntero(x.caja)} fuerte />
+      <FilaTooltip color={COLOR_CAJA_IMP} forma="linea" label="Caja con impuestos" valor={fmtEntero(x.conImp)} colorValor={rojo(x.conImp)} />
       <div style={{ display: "flex", justifyContent: "space-between", gap: 16, paddingTop: 6, marginTop: 2, borderTop: `1px solid ${C.borderSoft}`, color: C.muted }}>
-        <span>Reinvertido (utilidad − caja)</span>
-        <span style={{ fontWeight: 600, color: C.text }}>{fmtEntero(x.utilAcum - x.caja)}</span>
+        <span>Inversión inicial calculada a esa fecha</span>
+        <span style={{ fontWeight: 600, color: C.text }}>{fmtEntero(x.inversion)}</span>
       </div>
     </div>
+  );
+}
+
+// Si dejo de operar hoy: caja + lo que me deben − lo que debo, partida por partida
+function SiDejoDeOperar({ cierre: c }) {
+  const filas = [
+    { label: "Caja real hoy", monto: c.caja, fuerte: true },
+    { label: `Facturas emitidas sin cobrar${c.cobrarFactN ? ` (${c.cobrarFactN})` : ""}`, monto: c.cobrarFact, nota: "lo que depositaría el cliente, ya con IVA y retenciones" },
+    { label: "Trabajo hecho sin facturar", monto: c.sinFact, nota: c.sinFactDet.length ? c.sinFactDet.map(x => `${nombreCorte(x.corte)} ${fmtEntero(x.base)} sin IVA`).join(" · ") : "rutas de los últimos cortes que aún no se facturan" },
+    ...(c.recuperar > 0.5 ? [{ label: "Préstamos que hizo la empresa, por recuperar", monto: c.recuperar }] : []),
+    ...(c.porPagar > 0.5 ? [{ label: "Gastos por pagar", monto: -c.porPagar }] : []),
+    ...(c.prestamos > 0.5 ? [{ label: "Préstamos recibidos por liquidar (con interés)", monto: -c.prestamos }] : []),
+    { label: "Si dejo de operar hoy · sin impuestos", monto: c.sinImp, total: true },
+    { label: "Impuestos estimados", monto: -c.impuestos, nota: "ISR + IVA de lo ya cobrado sin pago capturado y de lo que falta cobrar" },
+    { label: "Si dejo de operar hoy · con impuestos", monto: c.conImp, total: true },
+  ];
+  const cifra = (label, v, color) => (
+    <div style={{ flex: "1 1 200px", padding: "12px 14px", borderRadius: 10, background: "#F7F9F8", border: `1px solid ${C.borderSoft}` }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12.5, color: C.muted, marginBottom: 4 }}><Muestra color={color} />{label}</div>
+      <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.025em", color: v < -0.5 ? "#B42318" : C.text }}>{fmtEntero(v)}</div>
+    </div>
+  );
+  return (
+    <Tarjeta titulo="Si dejo de operar hoy" sub="Lo que tendrías cuando el cliente te pague todo lo que te debe y tú pagues lo que debes"
+      pie="Todavía no se resta la nómina de los días ya trabajados que no se ha pagado: se calculará sola con el Tabulador de pagos por operador.">
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+        {cifra("Sin impuestos", c.sinImp, COLOR_CAJA)}
+        {cifra("Con impuestos", c.conImp, COLOR_CAJA_IMP)}
+      </div>
+      {filas.map(f => (
+        <div key={f.label} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, padding: "9px 0", borderBottom: `1px solid ${C.borderSoft}`, borderTop: f.total ? `1.5px solid ${C.text}` : undefined, fontSize: 13 }}>
+          <span style={{ minWidth: 0 }}>
+            <span style={{ fontWeight: f.total || f.fuerte ? 600 : 400, color: C.text }}>{!f.total && !f.fuerte ? (f.monto < 0 ? "− " : "+ ") : ""}{f.label}</span>
+            {f.nota && <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{f.nota}</div>}
+          </span>
+          <span style={{ whiteSpace: "nowrap", fontWeight: f.total || f.fuerte ? 600 : 400, color: f.monto < -0.5 ? "#B42318" : C.text, fontVariantNumeric: "tabular-nums" }}>{fmtEntero(f.monto)}</span>
+        </div>
+      ))}
+    </Tarjeta>
   );
 }
 
@@ -3773,6 +3906,12 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
   const [guardando, setGuardando] = useState(false);
   const [err, setErr] = useState("");
   const datos = flujo.lista.map(x => ({ ...x, corto: `${MES_CORTO[+x.corte.slice(5, 7) - 1]} ${x.corte.slice(2, 4)}` }));
+  // Caja día por día hasta hoy (si hoy no hubo movimiento, la línea se extiende igual hasta hoy)
+  const hoyF = new Date().toISOString().slice(0, 10);
+  const dias = flujo.serie.length && flujo.serie[flujo.serie.length - 1].fecha < hoyF
+    ? [...flujo.serie, { ...flujo.serie[flujo.serie.length - 1], fecha: hoyF, entra: 0, sale: 0, aporte: 0 }]
+    : flujo.serie;
+  const tickDia = (v) => { if (!v) return ""; const [y, m, d] = v.split("-"); return `${+d} ${MES_CORTO[+m - 1].toLowerCase()} ${y.slice(2)}`; };
 
   const guardar = async () => {
     if (!form.fecha || form.monto === "") { setErr("Fecha y monto son obligatorios"); return; }
@@ -3799,22 +3938,35 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
   return (
     <div>
       <div style={{ fontSize: 13, color: C.muted, marginBottom: 16, lineHeight: 1.55 }}>
-        Lo que realmente entra y sale del banco, día por día. La utilidad no es dinero disponible hasta que el cliente paga:
-        aquí se ve cuánto de ella está reinvertido en la operación y cuánto hay en caja.
+        El dinero que realmente hay, en tiempo real: <strong style={{ color: C.text, fontWeight: 600 }}>caja de hoy = caja anterior + lo que entra − lo que se pagó</strong>.
+        Si un día no alcanzó, lo que pusiste de tu bolsa regresa la caja a $0 y se anota aparte como inversión inicial calculada; no se resta de la caja.
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginBottom: 16 }}>
-        <MiniKpi label="Caja hoy (calculada)" value={fmtEntero(flujo.caja)} sub="con impuestos ya descontados" color={flujo.caja < 0 ? ROJO : C.greenStrong} />
+        <MiniKpi label="Caja real hoy (sin impuestos)" value={fmtEntero(flujo.caja)} sub="solo lo registrado: entradas − pagos" color={COLOR_CAJA} />
+        <MiniKpi label="Caja con impuestos" value={fmtEntero(flujo.cajaConImp)} sub={`apartando ${fmtEntero(flujo.impPendiente)} estimados para el SAT`} color={flujo.cajaConImp < 0 ? ROJO : COLOR_CAJA_IMP} />
+        <MiniKpi label="Inversión inicial calculada" value={fmtEntero(flujo.inversion)} sub={flujo.aportNecesaria > 0.5 ? `${fmtEntero(flujo.aportNecesaria)} puestos cuando faltó dinero · no se resta de la caja` : "aportaciones capturadas · no se resta de la caja"} />
         <MiniKpi label="Por cobrar al cliente" value={fmtEntero(flujo.porCobrar)} sub="facturado sin IVA aún no pagado" />
-        <MiniKpi label="Impuestos a pagar el 17" value={fmtEntero(flujo.impPorPagar)} sub="estimado: ISR + IVA de lo cobrado" />
-        <MiniKpi label="Inversión inicial calculada" value={fmtEntero(flujo.aportNecesaria + flujo.aportaciones - flujo.retiros)} sub={flujo.aportNecesaria > 0.5 ? `${fmtEntero(flujo.aportNecesaria)} calculado para no quedar en negativo` : "capturado en movimientos"} />
       </div>
 
-      <Tarjeta titulo="Caja vs utilidad acumulada" sub="Al cierre de cada corte · la distancia entre ambas es lo reinvertido en la operación"
-        derecha={<Leyenda items={[{ color: COLOR_CAJA, label: "Caja al cierre del corte", forma: "area" }, { color: COLOR_UTILIDAD, label: "Utilidad neta acumulada", forma: "linea" }]} />}
-        pie="La distancia entre las dos líneas es lo que está reinvertido: sobre todo, facturas que el cliente todavía no paga.">
-        <ResponsiveContainer width="100%" height={280}>
-          <ComposedChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+      {(flujo.impReal < 0.5 || flujo.porPagar.n > 0) && (
+        <div style={{ display: "grid", gap: 6, padding: "10px 14px", marginBottom: 16, borderRadius: 10, background: "#F7F9F8", border: `1px solid ${C.border}`, fontSize: 12.5, color: C.text2, lineHeight: 1.5 }}>
+          {flujo.impReal < 0.5 && (
+            <span style={{ display: "flex", gap: 8 }}><IconoEstado nivel="info" size={15} /><span>No hay pagos de impuestos registrados en Gastos: la caja sin impuestos supone que no se ha pagado nada al SAT. Cuando pagues, captúralo como gasto tipo “{GASTO_IMPUESTO}” y las dos cifras se acercan.</span></span>
+          )}
+          {flujo.porPagar.n > 0 && (
+            <span style={{ display: "flex", gap: 8 }}><IconoEstado nivel="aviso" size={15} /><span>{flujo.porPagar.n} gasto{flujo.porPagar.n !== 1 ? "s" : ""} “Por pagar” o “En revisión” por {fmtEntero(flujo.porPagar.monto)} todavía no se resta{flujo.porPagar.n !== 1 ? "n" : ""}: se descuenta{flujo.porPagar.n !== 1 ? "n" : ""} el día que lo{flujo.porPagar.n !== 1 ? "s" : ""} marques como pagado{flujo.porPagar.n !== 1 ? "s" : ""}.</span></span>
+          )}
+        </div>
+      )}
+
+      <SiDejoDeOperar cierre={flujo.cierre} />
+
+      <Tarjeta titulo="Caja día por día" sub="Cada vez que entra o sale dinero · hasta hoy"
+        derecha={<Leyenda items={[{ color: COLOR_CAJA, label: "Caja real (sin impuestos)", forma: "area" }, { color: COLOR_CAJA_IMP, label: "Caja con impuestos", forma: "linea" }]} />}
+        pie="Pasa el mouse sobre la gráfica para ver lo que entró y salió cada día, y lo que tuviste que poner cuando faltó dinero.">
+        <ResponsiveContainer width="100%" height={300}>
+          <ComposedChart data={dias} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="cajaGrad" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={COLOR_CAJA} stopOpacity={0.16} />
@@ -3822,21 +3974,21 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
               </linearGradient>
             </defs>
             <CartesianGrid {...CUADRICULA} />
-            <XAxis dataKey="corto" {...EJE_X} interval="preserveStartEnd" />
+            <XAxis dataKey="fecha" tickFormatter={tickDia} {...EJE_X} interval="preserveStartEnd" minTickGap={56} />
             <YAxis tickFormatter={fmtCorto} {...EJE_Y} />
             <ReferenceLine y={0} stroke="#B8C1BC" />
             <Tooltip content={<TooltipCaja />} cursor={{ stroke: "#B8C1BC", strokeWidth: 1 }} />
-            <Area dataKey="caja" name="Caja al cierre" stroke={COLOR_CAJA} strokeWidth={2} fill="url(#cajaGrad)" fillOpacity={1} isAnimationActive={false} activeDot={{ r: 5, fill: COLOR_CAJA, stroke: "#FFFFFF", strokeWidth: 2 }} />
-            <Line dataKey="utilAcum" name="Utilidad acumulada" stroke={COLOR_UTILIDAD} strokeWidth={2} dot={{ r: 4, fill: COLOR_UTILIDAD, stroke: "#FFFFFF", strokeWidth: 2 }} activeDot={{ r: 5, stroke: "#FFFFFF", strokeWidth: 2 }} isAnimationActive={false} />
+            <Area type="stepAfter" dataKey="caja" name="Caja real" stroke={COLOR_CAJA} strokeWidth={2} fill="url(#cajaGrad)" fillOpacity={1} isAnimationActive={false} activeDot={{ r: 5, fill: COLOR_CAJA, stroke: "#FFFFFF", strokeWidth: 2 }} />
+            <Line type="stepAfter" dataKey="conImp" name="Caja con impuestos" stroke={COLOR_CAJA_IMP} strokeWidth={2} dot={false} activeDot={{ r: 5, fill: COLOR_CAJA_IMP, stroke: "#FFFFFF", strokeWidth: 2 }} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
       </Tarjeta>
 
       <div style={card}>
         <div style={{ ...titulo, marginBottom: 4 }}>¿Dónde está tu utilidad?</div>
-        <div style={{ ...sub, marginBottom: 10 }}>De la utilidad acumulada a la caja de hoy, partida por partida. Cuadra al peso.</div>
+        <div style={{ ...sub, marginBottom: 10 }}>De la utilidad acumulada a la caja real de hoy, partida por partida. Cuadra al peso.</div>
         {flujo.puente.map(p => (
-          <div key={p.label} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 13, fontWeight: p.total ? 600 : 400, borderTop: p.label === "Caja hoy" ? `1.5px solid ${C.text}` : undefined }}>
+          <div key={p.label} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 13, fontWeight: p.total ? 600 : 400, borderTop: p.label === "Caja real hoy" ? `1.5px solid ${C.text}` : undefined }}>
             <span>{p.label}</span>
             {num(p.monto, p.total)}
           </div>
@@ -3850,7 +4002,7 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
               <tr>
                 <th style={{ ...th, textAlign: "left" }}>Corte</th>
                 <th style={th}>Cobrado</th><th style={th}>Préstamos y aportaciones</th><th style={th}>Gastos</th>
-                <th style={th}>Préstamos y retiros</th><th style={th}>Impuestos</th><th style={th}>Flujo neto</th><th style={th}>Caja al cierre</th>
+                <th style={th}>Préstamos y retiros</th><th style={th}>Impuestos registrados</th><th style={th}>Flujo neto</th><th style={th}>Caja al cierre</th><th style={th}>Con impuestos</th>
               </tr>
             </thead>
             <tbody>
@@ -3861,12 +4013,13 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
                     <div style={sub}>{rangoCorte(x.corte)}</div>
                   </td>
                   <td style={td}>{num(x.cobros)}</td>
-                  <td style={td}>{num(x.prestamos + x.aportaciones + x.aportNecesaria)}{x.aportNecesaria > 0.5 && <div style={sub}>{fmtEntero(x.aportNecesaria)} aportado (calc.)</div>}</td>
+                  <td style={td}>{num(x.prestamos + x.aportaciones + x.aportNecesaria)}{x.aportNecesaria > 0.5 && <div style={sub}>{fmtEntero(x.aportNecesaria)} puso el dueño</div>}</td>
                   <td style={td}>{num(x.gastos)}</td>
                   <td style={td}>{num(x.otorgados + x.pagosPrestamo + x.retiros)}</td>
                   <td style={td}>{num(x.impuestos)}</td>
                   <td style={td}>{num(x.neto, true)}</td>
                   <td style={td}>{num(x.caja, true)}</td>
+                  <td style={td}>{num(x.cajaConImp)}</td>
                 </tr>
               ))}
             </tbody>
@@ -3900,7 +4053,7 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
             <ErrBanner msg={err} />
             {flujo.checkpoints.map(x => (
               <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 13, flexWrap: "wrap" }}>
-                <span>Banco al {x.fecha}: <strong>{fmtEntero(x.monto)}</strong> <span style={sub}>· calculado {fmtEntero(x.calculado)}</span></span>
+                <span>Banco al {x.fecha}: <strong>{fmtEntero(x.monto)}</strong> <span style={sub}>· caja real calculada {fmtEntero(x.calculado)}</span></span>
                 <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
                   <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 9px", borderRadius: 999, fontSize: 12, fontWeight: 500, background: (Math.abs(x.diferencia) < 1 ? TONOS.bien : TONOS.aviso).bg, color: (Math.abs(x.diferencia) < 1 ? TONOS.bien : TONOS.aviso).color }}>
                     <span style={{ width: 6, height: 6, borderRadius: "50%", background: (Math.abs(x.diferencia) < 1 ? TONOS.bien : TONOS.aviso).dot }} />
@@ -3924,11 +4077,14 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
       </div>
 
       <div style={{ ...card, fontSize: 12, color: C.muted, lineHeight: 1.6 }}>
-        <strong style={{ color: C.text }}>Cómo se calcula.</strong> Cobrado = lo que depositó el cliente (el monto cobrado real o el neto de la factura, que ya trae el IVA y descuenta las retenciones).
-        Impuestos: los pagos capturados en Gastos como tipo “{GASTO_IMPUESTO}”; para los meses sin captura se estima el {((TASA_SAT - RET_ISR_CLIENTE) * 100).toFixed(2)}% de ISR
-        (el {TASA_SAT * 100}% menos el {RET_ISR_CLIENTE * 100}% que ya retiene el cliente) más el {IVA_NETO_COBRADO * 100}% de IVA (16% − 4% retenido) de lo cobrado en el mes, pagado el día 17 del mes siguiente.
-        Hasta hoy se estimaron {fmtEntero(flujo.impEstimado)}{flujo.impReal > 0.5 ? ` y se capturaron ${fmtEntero(flujo.impReal)} reales` : ""}.
-        Si la caja hubiera quedado en negativo, esa diferencia la cubrió el dueño y se cuenta como aportación.
+        <strong style={{ color: C.text, fontWeight: 600 }}>Cómo se calcula.</strong> Caja de hoy = caja anterior + lo que entra − lo que se pagó, día por día.
+        Entra: lo que depositó el cliente (el monto cobrado real o el neto de la factura, que ya trae el IVA y descuenta las retenciones), préstamos recibidos y aportaciones.
+        Sale: los gastos pagados por su monto (los “Por pagar” o “En revisión” no), préstamos otorgados, pagos de préstamo, impuestos capturados como gasto “{GASTO_IMPUESTO}” y retiros.
+        Si un día la caja no alcanzó, el dueño puso la diferencia: la caja vuelve a $0 y lo puesto se suma a la inversión inicial calculada, que se muestra aparte y no se resta.
+        La caja con impuestos además aparta, para los meses sin pago capturado, el {((TASA_SAT - RET_ISR_CLIENTE) * 100).toFixed(2)}% de ISR
+        (el {TASA_SAT * 100}% menos el {RET_ISR_CLIENTE * 100}% que ya retiene el cliente) y el {IVA_NETO_COBRADO * 100}% de IVA (16% − 4% retenido, menos el IVA de gastos con factura) de lo cobrado,
+        que se paga el día 17 del mes siguiente: hoy son {fmtEntero(flujo.impPendiente)}{flujo.impPorPagar > 0.5 ? `, de los cuales ${fmtEntero(flujo.impPorPagar)} vencen el próximo 17` : ""}
+        {flujo.impReal > 0.5 ? `; ya se capturaron ${fmtEntero(flujo.impReal)} pagados` : ""}.
       </div>
     </div>
   );
@@ -5013,38 +5169,32 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
       }
     }
 
-    // ── 5. Serie acumulada completa ──
-    const allDates = Array.from(fullBuckets.keys()).sort();
-    let cumIn = 0, cumOut = 0;
-    const seriesAll = allDates.map(fecha => {
-      const b = fullBuckets.get(fecha);
-      cumIn += b.in; cumOut += b.out;
-      return { fecha, in: b.in, out: b.out, cumIn, cumOut, saldo: cumIn - cumOut };
-    });
+    // ── 5. Caja: la real hasta hoy (el mismo cálculo de Flujo de caja) y proyectada desde mañana ──
+    // Desde mañana: caja de hoy + lo que se proyecta cobrar − lo que se proyecta gastar
+    const cajaHoy = flujoD.caja, conImpHoy = flujoD.cajaConImp;
+    const reales = flujoD.serie.map(p => ({ fecha: p.fecha, in: p.entra, out: p.sale, aporte: p.aporte, caja: p.caja, conImp: p.conImp, real: true }));
+    if (!reales.length || reales[reales.length - 1].fecha < todayStr)
+      reales.push({ fecha: todayStr, in: 0, out: 0, aporte: 0, caja: cajaHoy, conImp: conImpHoy, real: true });
+    let cajaP = cajaHoy;
+    const seriesAll = [
+      ...reales,
+      ...Array.from(fullBuckets.keys()).filter(f => f > todayStr).sort().map(fecha => {
+        const b = fullBuckets.get(fecha);
+        cajaP += b.in - b.out;
+        return { fecha, in: b.in, out: b.out, aporte: 0, caja: cajaP, conImp: null, real: false };
+      }),
+    ];
+    const allDates = seriesAll.map(s => s.fecha);
 
-    // ── 6. Saldo a hoy + próx ingreso (necesarios para detectar PE forward) ──
-    let saldoHoy = 0;
-    let proxIngreso = null;
-    let todayIdx = -1;
-    for (let i = 0; i < seriesAll.length; i++) {
-      if (seriesAll[i].fecha <= todayStr) { saldoHoy = seriesAll[i].saldo; todayIdx = i; }
-      else if (!proxIngreso && seriesAll[i].in > 0) { proxIngreso = { fecha: seriesAll[i].fecha, monto: seriesAll[i].in }; break; }
-    }
-    const enEquilibrio = saldoHoy >= 0;
+    // ── 6. Próximo cobro ──
+    const proxIngreso = (() => { const s = seriesAll.find(x => !x.real && x.in > 0); return s ? { fecha: s.fecha, monto: s.in } : null; })();
 
-    // ── 7. Break-even FORWARD-LOOKING: próximo cruce desde HOY hacia adelante ──
-    // (no la primera vez histórica; lo que importa es cuándo volverá a estar en positivo
-    //  bajo la realidad actual de costos)
-    let breakEven = null;
-    if (!enEquilibrio && todayIdx >= 0) {
-      for (let i = todayIdx + 1; i < seriesAll.length; i++) {
-        if (seriesAll[i].saldo >= 0 && seriesAll[i-1].saldo < 0) { breakEven = seriesAll[i].fecha; break; }
-      }
-    }
+    // ── 7. ¿Hasta cuándo alcanza la caja? Primer día proyectado en que quedaría en negativo ──
+    const sinCaja = seriesAll.find(s => !s.real && s.caja < 0)?.fecha || null;
     const lastRealDate = Array.from(realBuckets.keys()).sort().pop();
-    const peTipo = !breakEven ? null : (breakEven <= lastRealDate ? "comprometido" : "proyectado");
-    const daysToPE = breakEven
-      ? Math.ceil((new Date(breakEven + "T12:00:00") - new Date(todayStr + "T12:00:00")) / 86400000)
+    const sinCajaTipo = !sinCaja ? null : (sinCaja <= lastRealDate ? "comprometido" : "proyectado");
+    const diasSinCaja = sinCaja
+      ? Math.ceil((new Date(sinCaja + "T12:00:00") - new Date(todayStr + "T12:00:00")) / 86400000)
       : null;
     const porCobrar = (rutas || []).reduce((s, r) => {
       const c = proyectarCobro(r.fecha);
@@ -5052,14 +5202,14 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
       return s;
     }, 0);
 
-    // ── 8. Recorte de ventana visible: 90 días atrás → max(PE+45d, hoy+90d) ──
+    // ── 8. Recorte de ventana visible: 90 días atrás → día sin caja + 45d, o hoy + 180d ──
     const histStart = new Date(now); histStart.setDate(histStart.getDate() - 90);
     const histStartStr = fmtDate(histStart);
     const winStart = allDates[0] > histStartStr ? allDates[0] : histStartStr;
 
     let winEnd;
-    if (breakEven) {
-      const e = new Date(breakEven + "T12:00:00"); e.setDate(e.getDate() + 45);
+    if (sinCaja) {
+      const e = new Date(sinCaja + "T12:00:00"); e.setDate(e.getDate() + 45);
       winEnd = fmtDate(e);
     } else {
       const e = new Date(now); e.setDate(e.getDate() + 180);
@@ -5074,18 +5224,16 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
 
     const chartData = series.map((s, i) => ({
       fecha: s.fecha,
-      cumInReal:  i <= boundaryIdx ? s.cumIn  : null,
-      cumInProj:  i >= boundaryIdx ? s.cumIn  : null,
-      cumOutReal: i <= boundaryIdx ? s.cumOut : null,
-      cumOutProj: i >= boundaryIdx ? s.cumOut : null,
-      saldoReal:  i <= boundaryIdx ? s.saldo  : null,
-      saldoProj:  i >= boundaryIdx ? s.saldo  : null,
-      saldo: s.saldo,
+      cajaReal: i <= boundaryIdx ? s.caja : null,
+      cajaProj: i >= boundaryIdx ? s.caja : null,
+      conImp:   s.real ? s.conImp : null,
+      caja: s.caja,
       diaIn: s.in,
       diaOut: s.out,
+      aporte: s.aporte,
     }));
 
-    const allVals = series.flatMap(s => [s.cumIn, s.cumOut, s.saldo]);
+    const allVals = series.flatMap(s => s.conImp != null ? [s.caja, s.conImp] : [s.caja]);
     const yMax = Math.max(...allVals, 0);
     const yMin = Math.min(...allVals, 0);
     const yRange = (yMax - yMin) || 1;
@@ -5099,16 +5247,12 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
     };
 
     const todayInRange = todayStr >= series[0].fecha && todayStr <= series[series.length - 1].fecha;
-    const peInRange = breakEven && breakEven >= series[0].fecha && breakEven <= series[series.length - 1].fecha;
-
-    const COLOR_ING_ACUM = SERIE.azul, COLOR_GAS_ACUM = SERIE.naranja, COLOR_SALDO = C.text;
+    const sinCajaInRange = sinCaja && sinCaja >= series[0].fecha && sinCaja <= series[series.length - 1].fecha;
 
     const CashflowTooltip = ({ active, payload }) => {
       if (!active || !payload || !payload.length) return null;
       const d = payload[0]?.payload;
       if (!d) return null;
-      const cumIn  = d.cumInReal  ?? d.cumInProj  ?? 0;
-      const cumOut = d.cumOutReal ?? d.cumOutProj ?? 0;
       const isFuture = d.fecha > todayStr;
       return (
         <div style={{ ...cajaTooltip, display: "grid", gap: 5, minWidth: 236 }}>
@@ -5116,20 +5260,20 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
             <span style={{ fontWeight: 600 }}>{fmtDateShort(d.fecha)}</span>
             {isFuture && <span style={{ fontSize: 11, fontWeight: 500, padding: "1px 7px", borderRadius: 999, background: TONOS.neutro.bg, color: TONOS.neutro.color }}>Proyectado</span>}
           </div>
-          {(d.diaIn > 0 || d.diaOut > 0) && (
+          {(d.diaIn > 0 || d.diaOut > 0 || d.aporte > 0.5) && (
             <div style={{ display: "grid", gap: 3, paddingBottom: 6, marginBottom: 2, borderBottom: `1px solid ${C.borderSoft}` }}>
-              {d.diaIn > 0  && <FilaTooltip label="Cobro del día" valor={`+${fmt(d.diaIn)}`} />}
-              {d.diaOut > 0 && <FilaTooltip label="Pago del día" valor={`−${fmt(d.diaOut)}`} />}
+              {d.diaIn > 0  && <FilaTooltip label="Entró ese día" valor={`+${fmt(d.diaIn)}`} />}
+              {d.diaOut > 0 && <FilaTooltip label="Salió ese día" valor={`−${fmt(d.diaOut)}`} />}
+              {d.aporte > 0.5 && <FilaTooltip label="Puso el dueño (faltaba dinero)" valor={`+${fmt(d.aporte)}`} colorValor={TONOS.aviso.color} />}
             </div>
           )}
-          <FilaTooltip color={COLOR_ING_ACUM} forma="linea" label="Ingresos acumulados" valor={fmt(cumIn)} />
-          <FilaTooltip color={COLOR_GAS_ACUM} forma="linea" label="Gastos acumulados" valor={fmt(cumOut)} />
-          <FilaTooltip color={COLOR_SALDO} forma="linea" label="Saldo" valor={fmtSigno(d.saldo)} colorValor={d.saldo < 0 ? "#B42318" : undefined} fuerte />
+          <FilaTooltip color={COLOR_CAJA} forma={isFuture ? "punteada" : "area"} label={isFuture ? "Caja proyectada" : "Caja real"} valor={fmtSigno(d.caja)} colorValor={d.caja < 0 ? "#B42318" : undefined} fuerte />
+          {d.conImp != null && <FilaTooltip color={COLOR_CAJA_IMP} forma="linea" label="Caja con impuestos" valor={fmtSigno(d.conImp)} colorValor={d.conImp < 0 ? "#B42318" : undefined} />}
         </div>
       );
     };
 
-    const modelo = enEquilibrio ? { nivel: "bien", bg: "#F5FAF7", borde: "#CFE6D6" }
+    const modelo = !sinCaja ? { nivel: "bien", bg: "#F5FAF7", borde: "#CFE6D6" }
       : sostenible ? { nivel: "aviso", bg: "#FFFBF3", borde: "#F3E1BC" }
       : { nivel: "critica", bg: "#FEF7F6", borde: "#F7D4D0" };
     const tile = { ...cardStyle, boxShadow: "none", padding: "14px 16px", minWidth: 0 };
@@ -5160,34 +5304,26 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
                 <span><span style={{ color: C.muted }}>Fletes promedio</span> <strong style={{ fontWeight: 600, color: C.text }}>{fmtM(avgMonthlyFlete)}/mes</strong></span>
                 <span><span style={{ color: C.muted }}>Gastos promedio</span> <strong style={{ fontWeight: 600, color: C.text }}>{fmtM(avgMonthlyGasto)}/mes</strong></span>
                 {sostenible ? (
-                  <span><span style={{ color: C.muted }}>Resultado neto</span> <strong style={{ fontWeight: 600, color: C.greenStrong }}>+{fmtM(avgMonthlyNeto)}/mes</strong> <span style={{ color: C.muted }}>· el saldo crece a este ritmo</span></span>
+                  <span><span style={{ color: C.muted }}>Resultado neto</span> <strong style={{ fontWeight: 600, color: C.greenStrong }}>+{fmtM(avgMonthlyNeto)}/mes</strong> <span style={{ color: C.muted }}>· la caja crece a este ritmo</span></span>
                 ) : (
                   <span><span style={{ color: C.muted }}>Quemando</span> <strong style={{ fontWeight: 600, color: "#B42318" }}>{fmtM(Math.abs(avgMonthlyNeto))}/mes</strong> <span style={{ color: C.muted }}>· gastos mayores que ingresos: ajustar tarifas o reducir costos</span></span>
                 )}
               </div>
             </div>
             <div style={{ flex: "0 0 auto", textAlign: "right", borderLeft: `1px solid ${modelo.borde}`, paddingLeft: 20, minWidth: 220, display: "flex", flexDirection: "column", justifyContent: "center" }}>
-              {enEquilibrio ? (
+              {!sinCaja ? (
                 <>
-                  <div style={{ fontSize: 12, color: C.muted, marginBottom: 3 }}>Estado actual</div>
-                  <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: C.greenStrong, lineHeight: 1.15 }}>En equilibrio</div>
-                  <div style={{ fontSize: 12.5, color: C.text2, marginTop: 4 }}>Saldo positivo de {fmtM(saldoHoy)}</div>
-                </>
-              ) : breakEven ? (
-                <>
-                  <div style={{ fontSize: 12, color: C.muted, marginBottom: 3 }}>
-                    Próximo equilibrio {peTipo === "comprometido" ? "(pipeline real)" : "(proyección)"}
-                  </div>
-                  <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: C.text, lineHeight: 1.15 }}>{fmtDateShort(breakEven)}</div>
-                  <div style={{ fontSize: 12.5, color: C.text2, marginTop: 4 }}>en {daysToPE} día{daysToPE === 1 ? "" : "s"}</div>
+                  <div style={{ fontSize: 12, color: C.muted, marginBottom: 3 }}>Al ritmo actual</div>
+                  <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: C.greenStrong, lineHeight: 1.15 }}>La caja alcanza</div>
+                  <div style={{ fontSize: 12.5, color: C.text2, marginTop: 4 }}>sigue positiva en los próximos 6 meses</div>
                 </>
               ) : (
                 <>
-                  <div style={{ fontSize: 12, color: C.muted, marginBottom: 3 }}>Próximo equilibrio</div>
-                  <div style={{ fontSize: 20, fontWeight: 600, color: "#B42318", lineHeight: 1.15 }}>No alcanzable</div>
-                  <div style={{ fontSize: 12, color: "#A3271F", marginTop: 4 }}>
-                    {sostenible ? "más allá de 18 meses al ritmo actual" : "operación insostenible al ritmo actual"}
+                  <div style={{ fontSize: 12, color: C.muted, marginBottom: 3 }}>
+                    La caja se acabaría el {sinCajaTipo === "comprometido" ? "(con lo ya registrado)" : "(proyección)"}
                   </div>
+                  <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: "#B42318", lineHeight: 1.15 }}>{fmtDateShort(sinCaja)}</div>
+                  <div style={{ fontSize: 12.5, color: C.text2, marginTop: 4 }}>en {diasSinCaja} día{diasSinCaja === 1 ? "" : "s"} · haría falta aportar o un préstamo</div>
                 </>
               )}
             </div>
@@ -5197,9 +5333,16 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
         {/* ── KPIs ── */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginBottom: 16 }}>
           <div style={tile}>
-            <div style={tileLabel}>Saldo acumulado a hoy</div>
-            <div style={{ ...tileValor, color: saldoHoy >= 0 ? C.text : "#B42318" }}>{fmtSignoM(saldoHoy)}</div>
-            <div style={tileSub}>Ingresos cobrados − gastos pagados</div>
+            <div style={tileLabel}>Caja real hoy</div>
+            <div style={{ ...tileValor, color: cajaHoy >= 0 ? C.text : "#B42318" }}>{fmtSignoM(cajaHoy)}</div>
+            <div style={tileSub}>Con impuestos: <strong style={{ fontWeight: 600, color: conImpHoy < 0 ? "#B42318" : C.text2 }}>{fmtSignoM(conImpHoy)}</strong></div>
+            {flujoD.inversion > 0.5 && <div style={tileSub}>Inversión inicial calculada: {fmtM(flujoD.inversion)}</div>}
+          </div>
+          <div style={tile}>
+            <div style={tileLabel}>Si dejo de operar hoy</div>
+            <div style={{ ...tileValor, color: flujoD.cierre.sinImp >= 0 ? C.text : "#B42318" }}>{fmtSignoM(flujoD.cierre.sinImp)}</div>
+            <div style={tileSub}>Con impuestos: <strong style={{ fontWeight: 600, color: flujoD.cierre.conImp < 0 ? "#B42318" : C.text2 }}>{fmtSignoM(flujoD.cierre.conImp)}</strong></div>
+            <div style={tileSub}>caja + lo que te deben − lo que debes</div>
           </div>
           <div style={tile}>
             <div style={tileLabel}>Próximo cobro</div>
@@ -5264,14 +5407,11 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
         {/* ── Leyenda ── */}
         <div style={{ display: "flex", gap: 12, marginBottom: 6, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
           <Leyenda items={[
-            { color: COLOR_ING_ACUM, label: "Ingresos acumulados", forma: "linea" },
-            { color: COLOR_GAS_ACUM, label: "Gastos acumulados", forma: "linea" },
-            { color: COLOR_SALDO, label: "Saldo (ingresos − gastos)", forma: "linea" },
+            { color: COLOR_CAJA, label: "Caja real (sin impuestos)", forma: "area" },
+            { color: COLOR_CAJA_IMP, label: "Caja con impuestos", forma: "linea" },
+            { color: COLOR_CAJA, label: "Caja proyectada", forma: "punteada" },
           ]} />
-          <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 12, color: C.muted }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Muestra color={C.muted} forma="linea" />Real / pipeline</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Muestra color={C.muted} forma="punteada" />Proyección</span>
-          </div>
+          <span style={{ fontSize: 12, color: C.muted }}>Hasta hoy, lo registrado · desde mañana, proyección</span>
         </div>
 
         {/* ── Gráfico Recharts ── */}
@@ -5279,9 +5419,9 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 28, right: 16, left: 0, bottom: 4 }}>
               <defs>
-                <linearGradient id="saldoGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%"                  stopColor="#1FA055" stopOpacity="0.16" />
-                  <stop offset={`${zeroPct}%`}       stopColor="#1FA055" stopOpacity="0.03" />
+                <linearGradient id="cajaProyGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%"                  stopColor={COLOR_CAJA} stopOpacity="0.16" />
+                  <stop offset={`${zeroPct}%`}       stopColor={COLOR_CAJA} stopOpacity="0.03" />
                   <stop offset={`${zeroPct}%`}       stopColor="#D93A30" stopOpacity="0.03" />
                   <stop offset="100%"                stopColor="#D93A30" stopOpacity="0.16" />
                 </linearGradient>
@@ -5295,16 +5435,13 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
                 <ReferenceLine x={todayStr} stroke={C.text} strokeOpacity={0.45} strokeWidth={1}
                   label={{ value: "Hoy", position: "top", fill: C.text, fontSize: 11, fontWeight: 600 }} />
               )}
-              <Area type="monotone" dataKey="saldo" stroke="none" fill="url(#saldoGrad)" connectNulls isAnimationActive={false} />
-              <Line type="monotone" dataKey="cumOutReal" stroke={COLOR_GAS_ACUM} strokeWidth={2}   dot={false} connectNulls={false} name="Gastos acum." isAnimationActive={false} />
-              <Line type="monotone" dataKey="cumOutProj" stroke={COLOR_GAS_ACUM} strokeWidth={2}   strokeDasharray="5 4" strokeOpacity={0.85} dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
-              <Line type="monotone" dataKey="cumInReal"  stroke={COLOR_ING_ACUM} strokeWidth={2}   dot={false} connectNulls={false} name="Ingresos acum." isAnimationActive={false} />
-              <Line type="monotone" dataKey="cumInProj"  stroke={COLOR_ING_ACUM} strokeWidth={2}   strokeDasharray="5 4" strokeOpacity={0.85} dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
-              <Line type="monotone" dataKey="saldoReal"  stroke={COLOR_SALDO} strokeWidth={2.5} dot={false} connectNulls={false} name="Saldo" isAnimationActive={false} />
-              <Line type="monotone" dataKey="saldoProj"  stroke={COLOR_SALDO} strokeWidth={2.5} strokeDasharray="5 4" strokeOpacity={0.85} dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
-              {peInRange && (
-                <ReferenceDot x={breakEven} y={0} r={6} fill={C.green} stroke="#FFFFFF" strokeWidth={2}
-                  label={{ value: `Equilibrio · ${fmtDateShort(breakEven)}`, position: "top", fill: C.greenStrong, fontSize: 11, fontWeight: 600 }} />
+              <Area type="stepAfter" dataKey="caja" stroke="none" fill="url(#cajaProyGrad)" connectNulls isAnimationActive={false} />
+              <Line type="stepAfter" dataKey="cajaReal" stroke={COLOR_CAJA} strokeWidth={2.5} dot={false} connectNulls={false} name="Caja real" isAnimationActive={false} />
+              <Line type="stepAfter" dataKey="cajaProj" stroke={COLOR_CAJA} strokeWidth={2.5} strokeDasharray="5 4" strokeOpacity={0.85} dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
+              <Line type="stepAfter" dataKey="conImp"   stroke={COLOR_CAJA_IMP} strokeWidth={2} dot={false} connectNulls={false} name="Caja con impuestos" isAnimationActive={false} />
+              {sinCajaInRange && (
+                <ReferenceDot x={sinCaja} y={0} r={6} fill="#D93A30" stroke="#FFFFFF" strokeWidth={2}
+                  label={{ value: `Sin caja · ${fmtDateShort(sinCaja)}`, position: "top", fill: "#A3271F", fontSize: 11, fontWeight: 600 }} />
               )}
             </ComposedChart>
           </ResponsiveContainer>
@@ -5314,14 +5451,14 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
         {(() => {
           const monthlyMap = new Map();
           const todayMonth = todayStr.slice(0, 7);
-          const peMonth = breakEven ? breakEven.slice(0, 7) : null;
+          const peMonth = sinCaja ? sinCaja.slice(0, 7) : null;
           series.forEach(s => {
             const mKey = s.fecha.slice(0, 7);
             if (!monthlyMap.has(mKey)) monthlyMap.set(mKey, { ingresos: 0, gastos: 0, saldoFin: 0 });
             const m = monthlyMap.get(mKey);
-            m.ingresos += s.in;
+            m.ingresos += s.in + (s.aporte || 0);
             m.gastos += s.out;
-            m.saldoFin = s.saldo;
+            m.saldoFin = s.caja;
           });
           const rows = Array.from(monthlyMap.entries()).map(([mKey, m]) => {
             const [yy, mm] = mKey.split("-");
@@ -5346,7 +5483,7 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>Resumen mensual del flujo</div>
-                  <div style={{ fontSize: 12.5, color: C.muted, marginTop: 3 }}>Cobros, pagos y saldo de cada mes · datos reales y proyectados</div>
+                  <div style={{ fontSize: 12.5, color: C.muted, marginTop: 3 }}>Lo que entró, lo que salió y la caja al cierre de cada mes · real y proyectado</div>
                 </div>
               </div>
               <div style={{ overflowX: "auto", border: `1px solid ${C.border}`, borderRadius: 10 }}>
@@ -5354,17 +5491,17 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
                   <thead>
                     <tr>
                       <th style={{ ...thM, textAlign: "left" }}>Mes</th>
-                      <th style={thM}>Cobros</th>
-                      <th style={thM}>Pagos</th>
+                      <th style={thM}>Entradas</th>
+                      <th style={thM}>Salidas</th>
                       <th style={thM}>Neto del mes</th>
-                      <th style={thM}>Saldo acumulado</th>
+                      <th style={thM}>Caja al cierre</th>
                       <th style={{ ...thM, textAlign: "left" }}>Estado</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((row, i) => {
-                      const bgRow = row.isPE ? "#F4FAF6" : row.isCurrent ? "#FFFBF3" : "#FFFFFF";
-                      const marca = row.isPE ? `inset 3px 0 0 ${C.green}` : row.isCurrent ? `inset 3px 0 0 ${TONOS.aviso.dot}` : "none";
+                      const bgRow = row.isPE ? "#FEF7F6" : row.isCurrent ? "#FFFBF3" : "#FFFFFF";
+                      const marca = row.isPE ? `inset 3px 0 0 ${TONOS.critico.dot}` : row.isCurrent ? `inset 3px 0 0 ${TONOS.aviso.dot}` : "none";
                       const borde = i < rows.length - 1 ? `1px solid ${C.borderSoft}` : "none";
                       const tdM = { padding: "10px 14px", textAlign: "right", borderBottom: borde, whiteSpace: "nowrap", color: row.isFuture ? C.text2 : C.text };
                       return (
@@ -5381,7 +5518,7 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
                             {fmtSignoM(row.saldoFin)}
                           </td>
                           <td style={{ ...tdM, textAlign: "left" }}>
-                            {row.isPE ? pill(TONOS.bien, "Equilibrio")
+                            {row.isPE ? pill(TONOS.critico, "Sin caja")
                               : row.isCurrent ? pill(TONOS.aviso, "Mes actual")
                               : row.isFuture ? pill(TONOS.neutro, "Proyectado")
                               : pill(TONOS.info, "Real")}
@@ -5398,9 +5535,10 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
 
         {/* ── Nota del modelo ── */}
         <div style={{ fontSize: 12, color: C.muted, marginTop: 12, padding: "10px 14px", background: "#F7F9F8", border: `1px solid ${C.borderSoft}`, borderRadius: 8, lineHeight: 1.6 }}>
-          <strong style={{ color: C.text2, fontWeight: 600 }}>Cómo se calcula:</strong> el modelo asume que la operación continúa al ritmo promedio de los últimos {spanDays} días.
-          Cada flete sintético se cobra 30 días después del cierre del período (10 o 25). Los gastos diarios sintéticos se asignan en el día que ocurren.
-          Saldo inicial $0 al primer evento de la serie.
+          <strong style={{ color: C.text2, fontWeight: 600 }}>Cómo se calcula:</strong> hasta hoy es la caja real, la misma de Flujo de caja (caja anterior + lo que entra − lo que se pagó;
+          si un día no alcanzó, lo que puso el dueño la regresa a $0 y se anota aparte como inversión inicial calculada).
+          Desde mañana se proyecta a partir de la caja de hoy: los fletes ya hechos se cobran 30 días después del cierre del período (10 o 25)
+          y la operación sigue al ritmo promedio de los últimos {spanDays} días. En la proyección no se agrega dinero del dueño: si la caja baja de $0, ahí faltaría.
         </div>
       </div>
     );
@@ -5498,8 +5636,8 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
               sub: `${pctTxt(ultCorte.ingresos ? ultCorte.gastos / ultCorte.ingresos : null)} de lo facturado`, rojo: ultCorte.gastos > ultCorte.ingresos },
             { label: `Utilidad neta · ${nombreCorte(ultCorte.corte)}`, valor: fmtEntero(ultCorte.utilNeta),
               sub: `Margen ${pctTxt(ultCorte.margen)}${antCorte ? ` (antes ${pctTxt(antCorte.margen)})` : ""}`, rojo: ultCorte.utilNeta < 0 },
-            { label: "Caja hoy (calculada)", valor: fmtEntero(flujoD.caja),
-              sub: `Por cobrar ${fmtEntero(flujoD.porCobrar)} · impuestos del 17 ${fmtEntero(flujoD.impPorPagar)}`, rojo: flujoD.caja < 0 },
+            { label: "Caja real hoy", valor: fmtEntero(flujoD.caja),
+              sub: `Con impuestos ${fmtEntero(flujoD.cajaConImp)} · por cobrar ${fmtEntero(flujoD.porCobrar)}`, rojo: flujoD.caja < 0 },
             ...(corteActual ? [{ label: `Corte en curso · ${nombreCorte(corteActual.corte)}`, valor: fmtEntero(corteActual.operado),
               sub: `operado según rutas · facturado ${fmtEntero(corteActual.facturas)} · gastos ${fmtEntero(corteActual.gastos)} · cierra en ${Math.max(0, Math.round((new Date(finCorte(corteActual.corte)) - new Date(hoyD)) / 864e5))} días` }] : []),
           ].map(t => (
