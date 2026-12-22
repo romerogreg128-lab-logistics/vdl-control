@@ -5506,11 +5506,18 @@ function useIsMobile(breakpoint = 768) {
 // ─── ROOT COMPONENT ───────────────────────────────────────────────────────
 export default function VDLModulos({ onLogout, usuario, onUsuario }) {
   const nombreUsuario = usuario ? (usuario.nombre || usuario.email.split("@")[0]) : "";
+  const iniciales = nombreUsuario.split(/[\s.]+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join("");
   const [mod, setMod] = useState("dashboard");
   // Ir a un módulo; con ids, el módulo muestra solo esos registros (se llega desde una alerta)
   const [foco, setFoco] = useState(null);
   const irA = (modulo, ids, titulo) => { setFoco(ids ? { modulo, ids, titulo } : null); setMod(modulo); };
   const focoDe = (modulo) => foco?.modulo === modulo ? foco : null;
+  const chipUsuario = (oscuro) => usuario && (
+    <button onClick={() => irA("cuenta")} title={`${usuario.email} · Mi cuenta`} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, padding: "4px 12px 4px 4px", borderRadius: 20, border: oscuro ? "1px solid rgba(255,255,255,0.18)" : `1px solid ${C.border}`, background: oscuro ? "rgba(255,255,255,0.08)" : "#FFFFFF", cursor: "pointer", maxWidth: oscuro ? 150 : 240 }}>
+      <span style={{ width: 28, height: 28, borderRadius: "50%", background: oscuro ? C.lime : C.greenStrong, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{iniciales}</span>
+      <span style={{ fontSize: 13, fontWeight: 600, color: oscuro ? "#fff" : C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreUsuario}</span>
+    </button>
+  );
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const isMobile = useIsMobile(768);
@@ -5675,7 +5682,7 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
             <img src={LOGO_SRC} alt="VDL" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover", border: "1.5px solid rgba(116,183,46,0.5)" }} />
             <div style={{ fontSize: 14, fontWeight: 800, color: "#fff" }}>Verde Diseño</div>
           </div>
-          <div style={{ width: 40 }} />
+          {chipUsuario(true) || <div style={{ width: 40 }} />}
         </div>
       )}
 
@@ -5757,6 +5764,13 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
 
       {/* MAIN */}
       <section style={{ flex: 1, minWidth: 0, height: "100vh", overflowY: "auto", display: "flex", flexDirection: "column", paddingTop: isMobile ? 56 : 0 }}>
+        {/* Barra fija: módulo actual y quién está conectado, siempre visible al hacer scroll */}
+        {!isMobile && (
+          <div style={{ position: "sticky", top: 0, zIndex: 40, flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "8px clamp(12px, 3vw, 28px)", background: "rgba(255,255,255,0.96)", backdropFilter: "blur(6px)", borderBottom: `1px solid ${C.border}` }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{MOD_META[mod].title}</span>
+            {chipUsuario(false)}
+          </div>
+        )}
         {/* KPIs — 6 métricas claras: Cobrado / Fletes / Gastos × (con IVA · sin IVA) */}
         <div style={{ padding: "16px clamp(12px, 3vw, 28px) 0" }}>
           <div style={{
@@ -5867,19 +5881,9 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
         })()}
 
         {/* MODULE HEADER */}
-        <div style={{ padding: "16px clamp(12px, 3vw, 28px)", borderBottom: "1px solid #E2E8E3", display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
-          <div>
-            <h2 style={{ fontSize: "clamp(20px, 3vw, 28px)", fontWeight: 800, color: C.text, letterSpacing: "-0.02em" }}>{MOD_META[mod].title}</h2>
-            <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{MOD_META[mod].sub}</p>
-          </div>
-          {usuario && (
-            <button onClick={() => setMod("cuenta")} title={`${usuario.email} · Mi cuenta`} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, padding: "5px 12px 5px 5px", borderRadius: 20, border: `1px solid ${C.border}`, background: "#FFFFFF", cursor: "pointer", maxWidth: 220 }}>
-              <span style={{ width: 28, height: 28, borderRadius: "50%", background: C.greenStrong, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                {nombreUsuario.split(/[\s.]+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join("")}
-              </span>
-              <span style={{ fontSize: 13, fontWeight: 600, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreUsuario}</span>
-            </button>
-          )}
+        <div style={{ padding: "16px clamp(12px, 3vw, 28px)", borderBottom: "1px solid #E2E8E3" }}>
+          <h2 style={{ fontSize: "clamp(20px, 3vw, 28px)", fontWeight: 800, color: C.text, letterSpacing: "-0.02em" }}>{MOD_META[mod].title}</h2>
+          <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{MOD_META[mod].sub}</p>
         </div>
 
         {/* MODULE CONTENT */}
