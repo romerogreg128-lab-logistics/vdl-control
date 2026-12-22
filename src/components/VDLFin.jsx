@@ -35,6 +35,8 @@ const CHIP_MAP = {
   Mantenimiento:  { bg: "#4527A0", color: "#fff" },
   Llantas:        { bg: "#6A1B9A", color: "#fff" },
   Otro:           { bg: "#455A64", color: "#fff" },
+  "Préstamo otorgado": { bg: "#00695C", color: "#fff" },
+  "Pago de préstamo":  { bg: "#5D4037", color: "#fff" },
   // estatus pago gastos
   Pagado:         { bg: "#1B5E20", color: "#fff" },
   "Por pagar":    { bg: "#E65100", color: "#fff" },
@@ -74,6 +76,70 @@ const inRange = (fecha, desde, hasta) => {
 const IVA_PCT = 16;
 const TARIFAS_BASE = { Moto: 1300, "Sedán": 1500, "Small Van": 2500, Van: 3000, "Large Van": 3500 };
 const TARIFA_MANIOBRA = 800;
+
+// Impuesto que se paga sobre los ingresos sin IVA, según el contador
+const TASA_SAT = 0.025;
+
+// ─── CORTES DEL CLIENTE ───────────────────────────────────────────────────
+// El cliente corta del 26 del mes anterior al 25 del mes: el corte "2026-04" va
+// del 26 mar al 25 abr. Facturas, gastos y utilidad se agrupan por corte.
+const CORTE_NOTA = "nota"; // factura que no es ingreso de operación: solo va en notas
+const MESES_ES  = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const MES_CORTO = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+const ymStr = (y, m) => `${y}-${String(m).padStart(2, "0")}`;
+const corteDeFecha = (fecha) => {
+  let [y, m, d] = fecha.split("-").map(Number);
+  if (d >= 26) { m++; if (m > 12) { m = 1; y++; } }
+  return ymStr(y, m);
+};
+const corteMover = (c, delta) => {
+  let [y, m] = c.split("-").map(Number);
+  m += delta;
+  while (m > 12) { m -= 12; y++; }
+  while (m < 1)  { m += 12; y--; }
+  return ymStr(y, m);
+};
+const inicioCorte = (c) => `${corteMover(c, -1)}-26`;
+const finCorte    = (c) => `${c}-25`;
+const nombreCorte = (c) => `${MES_CORTO[+c.slice(5, 7) - 1]} ${c.slice(0, 4)}`;
+const rangoCorte  = (c) => `26 ${MES_CORTO[+corteMover(c, -1).slice(5, 7) - 1].toLowerCase()} – 25 ${MES_CORTO[+c.slice(5, 7) - 1].toLowerCase()}`;
+
+// Lee el corte de la descripción de una factura: "Primer corte Mayo 2026",
+// "Cuartoseptiembre2026", "DEL 26 DE MARZO AL 10 DE ABRIL", "DEL 11-25 DE ENERO"
+const RX_MES = [...MESES_ES, "setiembre"].join("|");
+function corteDeTexto(txt, fcarga) {
+  const t = (txt || "").toLowerCase();
+  const num = (mes) => mes === "setiembre" ? 9 : MESES_ES.indexOf(mes) + 1;
+  let r = t.match(new RegExp(`(?:corte|primer|segundo|tercer|cuarto|quinto)\\D{0,12}?(${RX_MES})\\D{0,6}(\\d{4})`));
+  if (r) return ymStr(+r[2], num(r[1]));
+  // Rango de fechas: el corte lo define el día final
+  r = t.match(new RegExp(`(?:al|-)\\s*(\\d{1,2})\\s*de\\s*(${RX_MES})(?:\\D{0,6}(\\d{4}))?`));
+  if (!r) return null;
+  const m = num(r[2]), fy = +fcarga.slice(0, 4), fm = +fcarga.slice(5, 7);
+  const y = r[3] ? +r[3] : (m > fm + 1 ? fy - 1 : fy); // "diciembre" facturado en enero es del año anterior
+  return corteDeFecha(`${ymStr(y, m)}-${String(Math.min(+r[1], 28)).padStart(2, "0")}`);
+}
+
+// Corte sugerido para una factura: el de su descripción (si es posible por su fecha) o,
+// si no se entiende, el de 3 días antes de su fecha (se factura después de cerrar el corte).
+// Un ingreso sin IVA no es un servicio facturado (p. ej. un pago de más): va a notas.
+function sugerirCorte(x) {
+  const siniva = parseFloat(x.siniva) || 0;
+  if (x.tipo !== "NC" && siniva > 0 && Math.abs((parseFloat(x.coniva) || 0) - siniva) < 0.01) return CORTE_NOTA;
+  if (!x.fcarga) return null;
+  for (const txt of [x.periodo, x.notas]) {
+    const c = corteDeTexto(txt, x.fcarga);
+    if (c && inicioCorte(c) <= x.fcarga) return c;
+  }
+  const d = new Date(x.fcarga + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() - 3);
+  return corteDeFecha(d.toISOString().slice(0, 10));
+}
+const corteFactura = (x) => x.mes_corte || sugerirCorte(x);
+
+// Gastos que son préstamos: no son gasto de operación
+const GASTO_PRESTAMO_OTORGADO = "Préstamo otorgado"; // dinero prestado a alguien (por cobrar)
+const GASTO_PAGO_PRESTAMO     = "Pago de préstamo";  // liquidación de un préstamo recibido (capital + interés)
 
 // Supabase devuelve máximo 1000 filas por consulta: pedir por páginas hasta traer todo
 const PAGE_SIZE = 1000;
@@ -674,7 +740,7 @@ function NavItem({ id, active, onClick }) {
 // ─── FILTER BAR ───────────────────────────────────────────────────────────
 const MOD_META = {
   dashboard:  { title: "Dashboard",  sub: "Resumen completo de métricas del período" },
-  resultados: { title: "Estado de resultados", sub: "Lo trabajado vs lo facturado vs lo cobrado, contra los gastos pagados · sin IVA" },
+  resultados: { title: "Estado de resultados", sub: "Ingresos vs gastos y utilidad por corte del cliente (26 al 25) · sin IVA" },
   consultas:  { title: "Consultas",  sub: "Construye análisis personalizados sobre tus datos en tiempo real" },
   ingresos:   { title: "Flujo de trabajo",   sub: "Registro de facturas · solo las pagadas cuentan como ingreso" },
   gastos:     { title: "Gastos",     sub: "Control de egresos operativos" },
@@ -1705,8 +1771,14 @@ function ModGastos({ data, reload, desde, hasta, rutas, operadores }) {
           </Field>
           <Field label="Tipo de gasto">
             <Select value={form.tipo_gasto} onChange={v => set("tipo_gasto", v)}
-              options={["Nómina", "Combustible", "Impuesto", "Gasolina", "Estacionamiento", "Caseta", "Mantenimiento", "Llantas", "Otro"]}
+              options={["Nómina", "Combustible", "Impuesto", "Gasolina", "Estacionamiento", "Caseta", "Mantenimiento", "Llantas", "Otro", GASTO_PRESTAMO_OTORGADO, GASTO_PAGO_PRESTAMO]}
               placeholder="Seleccionar tipo..." />
+            {form.tipo_gasto === GASTO_PRESTAMO_OTORGADO && (
+              <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>No es gasto: queda como dinero por recuperar. Cuando te lo regresen, captura el abono con este mismo tipo y monto negativo.</div>
+            )}
+            {form.tipo_gasto === GASTO_PAGO_PRESTAMO && (
+              <div style={{ fontSize: 11, color: C.muted, marginTop: 4 }}>No es gasto de operación: el interés se toma del módulo Préstamos.</div>
+            )}
           </Field>
           <Field label="Estatus de pago" span2>
             <Select value={form.estatus_pago} onChange={v => set("estatus_pago", v)}
@@ -1925,7 +1997,9 @@ function ModPrestamos({ data, reload }) {
 
 // ─── MÓDULO INGRESOS ──────────────────────────────────────────────────────
 function ModIngresos({ data, reload, desde, hasta }) {
-  const EMPTY = { factura: "", periodo: "", siniva: "", coniva: "", monto_cobrado: "", fcarga: "", fvence: "", estatus: "", notas: "", nar: "", fecha_pago: "", pdf_url: "", xml_url: "", tipo: "Factura", factura_ref: "" };
+  const EMPTY = { factura: "", periodo: "", siniva: "", coniva: "", monto_cobrado: "", fcarga: "", fvence: "", estatus: "", notas: "", nar: "", fecha_pago: "", pdf_url: "", xml_url: "", tipo: "Factura", factura_ref: "", mes_corte: "" };
+  // El campo mes_corte existe solo después de correr supabase/ingresos_mes_corte.sql
+  const tieneMesCorte = (data || []).some(r => "mes_corte" in r);
   const [open, setOpen]       = useState(false);
   const [editRow, setEditRow] = useState(null);
   const [form, setForm]       = useState(EMPTY);
@@ -1943,7 +2017,7 @@ function ModIngresos({ data, reload, desde, hasta }) {
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const openNew  = () => { setForm(EMPTY); setEditRow(null); setErr(""); setPdfFile(null); setXmlFile(null); setOpen(true); };
-  const openEdit = (r) => { setForm({ factura: r.factura, periodo: r.periodo || "", siniva: r.siniva?.toString() || "", coniva: r.coniva?.toString() || "", monto_cobrado: r.monto_cobrado != null ? r.monto_cobrado.toString() : "", fcarga: r.fcarga || "", fvence: r.fvence || "", estatus: r.estatus || "", notas: r.notas || "", nar: r.nar?.toString() || "", fecha_pago: r.fecha_pago || "", pdf_url: r.pdf_url || "", xml_url: r.xml_url || "", tipo: r.tipo || "Factura", factura_ref: r.factura_ref || "" }); setEditRow(r); setErr(""); setPdfFile(null); setXmlFile(null); setOpen(true); };
+  const openEdit = (r) => { setForm({ factura: r.factura, periodo: r.periodo || "", siniva: r.siniva?.toString() || "", coniva: r.coniva?.toString() || "", monto_cobrado: r.monto_cobrado != null ? r.monto_cobrado.toString() : "", fcarga: r.fcarga || "", fvence: r.fvence || "", estatus: r.estatus || "", notas: r.notas || "", nar: r.nar?.toString() || "", fecha_pago: r.fecha_pago || "", pdf_url: r.pdf_url || "", xml_url: r.xml_url || "", tipo: r.tipo || "Factura", factura_ref: r.factura_ref || "", mes_corte: r.mes_corte || "" }); setEditRow(r); setErr(""); setPdfFile(null); setXmlFile(null); setOpen(true); };
   const cancel   = () => { setForm(EMPTY); setEditRow(null); setErr(""); setPdfFile(null); setXmlFile(null); setOpen(false); };
 
   const save = async () => {
@@ -1987,6 +2061,7 @@ function ModIngresos({ data, reload, desde, hasta }) {
         tipo: form.tipo || "Factura",
         factura_ref: form.tipo === "NC" ? (form.factura_ref || null) : null,
       };
+      if (tieneMesCorte) payload.mes_corte = form.mes_corte || sugerirCorte(payload);
       Object.keys(payload).forEach(key => {
         if (payload[key] === null || payload[key] === undefined) delete payload[key];
       });
@@ -2098,6 +2173,25 @@ function ModIngresos({ data, reload, desde, hasta }) {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <Field label={form.tipo === "NC" ? "Folio NC" : "Factura"}><Input placeholder={form.tipo === "NC" ? "NC-2025-001" : "FAC-2025-001"} value={form.factura} onChange={e => set("factura", e.target.value)} /></Field>
           <Field label="Período"><Input placeholder="Feb 2025" value={form.periodo} onChange={e => set("periodo", e.target.value)} /></Field>
+          {tieneMesCorte && (() => {
+            const sugerido = sugerirCorte(form);
+            const hoyC = corteDeFecha(new Date().toISOString().slice(0, 10));
+            const cortes = [...new Set([form.mes_corte, ...Array.from({ length: 24 }, (_, i) => corteMover(hoyC, 1 - i))])]
+              .filter(c => c && c !== CORTE_NOTA).sort().reverse();
+            return (
+              <Field label="Mes de corte (26 al 25)" span2>
+                <select value={form.mes_corte} onChange={e => set("mes_corte", e.target.value)} style={{ ...selectStyle, color: C.text }}>
+                  <option value="">
+                    {!sugerido ? "Automático (captura la fecha de carga)"
+                      : sugerido === CORTE_NOTA ? "Automático: solo nota (no lleva IVA)"
+                      : `Automático: ${nombreCorte(sugerido)} (${rangoCorte(sugerido)})`}
+                  </option>
+                  {cortes.map(c => <option key={c} value={c}>{nombreCorte(c)} ({rangoCorte(c)})</option>)}
+                  <option value={CORTE_NOTA}>No es ingreso de operación (solo nota)</option>
+                </select>
+              </Field>
+            );
+          })()}
           <Field label="Monto sin IVA"><Input type="number" placeholder="0.00" value={form.siniva} onChange={e => set("siniva", e.target.value)} /></Field>
           <Field label="Monto con IVA"><Input type="number" placeholder="0.00" value={form.coniva} onChange={e => set("coniva", e.target.value)} /></Field>
           <Field label="Fecha de carga"><Input type="date" value={form.fcarga} onChange={e => set("fcarga", e.target.value)} /></Field>
@@ -2618,221 +2712,406 @@ function ModManiobras({ data, reload, desde, hasta, clientes, operadores, tablaF
 }
 
 // ─── MÓDULO ESTADO DE RESULTADOS ──────────────────────────────────────────
-// Tres vistas del mismo período, todo sin IVA:
-//   Trabajado  = rutas + maniobras realizadas × tarifa (lo que el cliente debe pagar)
-//   Facturado  = facturas emitidas (fcarga) − notas de crédito
-//   Cobrado    = facturas pagadas (fecha_pago), proporcional si hubo pago parcial
-// Gastos = los ya pagados (excluye "Por pagar" y "En revisión"), mismos en las 3 columnas.
-const GASTO_PENDIENTE = ["Por pagar", "En revisión"];
-const ORDEN_SERVICIOS = ["Moto", "Sedán", "Small Van", "Van", "Large Van", "Otro", "Sin tipo"];
+// Rendimiento por corte del cliente (26 al 25), todo sin IVA:
+//   Ingresos  = facturas − notas de crédito del corte (lo devengado, se haya cobrado o no)
+//   Gastos    = gastos de operación con fecha en el corte (sin préstamos otorgados ni pagos de préstamo)
+//   Intereses = de Préstamos, repartidos por día entre la fecha en que se recibió y la de pago
+//   Impuesto  = TASA_SAT sobre los ingresos, la misma tasa del dashboard
+const TOPE_RESICO = 3500000;
+// Validados para daltonismo (ΔE 24.7); la utilidad va en tinta y se distingue por ser línea
+const COLOR_INGRESOS = "#2a78d6";
+const COLOR_GASTOS   = "#eb6834";
+const COLOR_UTILIDAD = "#132019";
+const ROJO = "#C62828";
 
-function ModResultados({ ingresos, gastos, rutas, maniobras, unidades, clientes, desde, hasta }) {
-  const r = useMemo(() => {
-    // ── Trabajado: rutas por tipo de unidad ──
-    const tipoDe = (unidadId) => (unidades || []).find(u => u.economico === unidadId)?.tipo_unidad || "Sin tipo";
-    const tarifaDe = (clienteNombre, tipo) => {
-      const cli = (clientes || []).find(c => c.nombre === clienteNombre);
-      return parseFloat(cli?.tarifas?.[tipo]) || TARIFAS_BASE[tipo] || 0;
-    };
-    const servicios = {};
-    let rutasSinPrecio = 0;
-    (rutas || []).filter(x => inRange(x.fecha, desde, hasta)).forEach(x => {
-      const tipo = tipoDe(x.unidad_id);
-      // Precio capturado en la ruta; si está vacío, la tarifa del cliente o la base
-      const precio = parseFloat(x.flete_siniva || x.flete) || tarifaDe(x.cliente_id, tipo);
-      if (!precio) rutasSinPrecio++;
-      if (!servicios[tipo]) servicios[tipo] = { cantidad: 0, importe: 0 };
-      servicios[tipo].cantidad++;
-      servicios[tipo].importe += precio;
-    });
-    const filasServicio = Object.entries(servicios)
-      .sort((a, b) => ORDEN_SERVICIOS.indexOf(a[0]) - ORDEN_SERVICIOS.indexOf(b[0]))
-      .map(([tipo, d]) => ({ concepto: `Rutas ${tipo}`, ...d }));
+const fmtEntero = (v) => (v < -0.5 ? "−" : "") + "$" + Math.round(Math.abs(v || 0)).toLocaleString("es-MX");
+const fmtCorto = (v) => {
+  const a = Math.abs(v), s = v < 0 ? "−" : "";
+  if (a >= 1e6) return `${s}$${(a / 1e6).toFixed(1)}M`;
+  if (a >= 1e3) return `${s}$${Math.round(a / 1e3)}k`;
+  return `${s}$${Math.round(a)}`;
+};
+const pctTxt = (v) => v == null || !isFinite(v) ? "—" : `${Math.round(v * 100)}%`;
 
-    const man = (maniobras || []).filter(x => inRange(x.fecha, desde, hasta));
-    const manCant = man.reduce((s, x) => s + (parseFloat(x.cantidad) || 0), 0);
-    const manImp  = man.reduce((s, x) => s + (parseFloat(x.cantidad) || 0) * (parseFloat(x.tarifa) || 0), 0);
-    if (manCant > 0) filasServicio.push({ concepto: "Maniobras", cantidad: manCant, importe: manImp });
+function calcEstadoMensual({ ingresos, gastos, prestamos, rutas, maniobras, hoy }) {
+  const n = v => parseFloat(v) || 0;
+  const meses = {};
+  const mes = c => (meses[c] ||= { corte: c, facturas: 0, nc: 0, gastos: 0, porTipo: {}, intereses: 0, operado: 0, porCobrar: 0, docs: [] });
+  const notas = [], sinCorte = [], gastosFuera = [], otorgados = [], pagosPrestamo = [];
 
-    const trabajado = filasServicio.reduce((s, f) => s + f.importe, 0);
+  (ingresos || []).filter(x => x.estatus !== "Cancelado").forEach(x => {
+    const c = corteFactura(x);
+    if (!c) { sinCorte.push(x); return; }
+    if (c === CORTE_NOTA) { notas.push(x); return; }
+    const m = mes(c), monto = n(x.siniva), signo = x.tipo === "NC" ? -1 : 1;
+    if (signo < 0) m.nc += monto; else m.facturas += monto;
+    if (x.estatus !== "Pagado") m.porCobrar += signo * monto;
+    m.docs.push(x);
+  });
 
-    // ── Facturado y cobrado ──
-    const signo = x => x.tipo === "NC" ? -1 : 1;
-    const facturas = (ingresos || []).filter(x => x.estatus !== "Cancelado" && inRange(x.fcarga, desde, hasta));
-    const facturado = facturas.reduce((s, x) => s + signo(x) * (parseFloat(x.siniva) || 0), 0);
+  // Un gasto antes del primer corte facturado o con fecha futura es un error de captura
+  const actual  = corteDeFecha(hoy);
+  const primero = Object.keys(meses).sort()[0];
+  (gastos || []).forEach(x => {
+    if (x.tipo_gasto === GASTO_PRESTAMO_OTORGADO) { otorgados.push(x); return; }
+    if (x.tipo_gasto === GASTO_PAGO_PRESTAMO) { pagosPrestamo.push(x); return; }
+    if (!x.fecha || (primero && x.fecha < inicioCorte(primero)) || x.fecha > hoy) { gastosFuera.push(x); return; }
+    const m = mes(corteDeFecha(x.fecha)), t = x.tipo_gasto || "Otro", monto = n(x.siniva) || n(x.monto);
+    m.gastos += monto;
+    m.porTipo[t] = (m.porTipo[t] || 0) + monto;
+  });
 
-    const pagadas = (ingresos || []).filter(x => x.estatus === "Pagado" && inRange(x.fecha_pago || x.fcarga, desde, hasta));
-    const cobradoSinIva = (x) => {
-      const total  = parseFloat(x.coniva) || 0;
-      const pagado = x.monto_cobrado != null && x.monto_cobrado !== "" ? parseFloat(x.monto_cobrado) : total;
-      return (parseFloat(x.siniva) || 0) * (total > 0 ? pagado / total : 1);
-    };
-    const cobrado = pagadas.reduce((s, x) => s + signo(x) * cobradoSinIva(x), 0);
-    // Facturas del período que no se han cobrado, más lo que quedó corto en pagos parciales
-    const porCobrar = facturas.reduce((s, x) =>
-      s + signo(x) * ((parseFloat(x.siniva) || 0) - (x.estatus === "Pagado" ? cobradoSinIva(x) : 0)), 0);
+  const recibidos = (prestamos || []).filter(p => p.estatus !== "Cancelado").map(p => {
+    const recibido = n(p.monto_recibido), interes = Math.max(n(p.monto_pago) - recibido, 0);
+    const ini = p.fecha_recepcion ? new Date(p.fecha_recepcion + "T12:00:00Z") : null;
+    const fin = p.fecha_pago ? new Date(p.fecha_pago + "T12:00:00Z") : null;
+    const dias = ini && fin ? Math.round((fin - ini) / 864e5) : 0;
+    if (interes > 0 && dias > 0) {
+      for (const d = new Date(ini); d < fin; d.setUTCDate(d.getUTCDate() + 1))
+        mes(corteDeFecha(d.toISOString().slice(0, 10))).intereses += interes / dias;
+    }
+    return { ...p, recibido, interes, dias };
+  });
 
-    // ── Gastos ──
-    const montoGasto = x => parseFloat(x.siniva) || parseFloat(x.monto) || 0;
-    const gasPer = (gastos || []).filter(x => inRange(x.fecha, desde, hasta));
-    const gasPag = gasPer.filter(x => !GASTO_PENDIENTE.includes(x.estatus_pago));
-    const gasXTipo = {};
-    gasPag.forEach(x => { const t = x.tipo_gasto || "Otro"; gasXTipo[t] = (gasXTipo[t] || 0) + montoGasto(x); });
-    const filasGasto = Object.entries(gasXTipo).sort((a, b) => b[1] - a[1]);
-    const totalGastos = gasPag.reduce((s, x) => s + montoGasto(x), 0);
-    const gastosPendientes = gasPer.filter(x => GASTO_PENDIENTE.includes(x.estatus_pago)).reduce((s, x) => s + montoGasto(x), 0);
+  // Todos los cortes desde el primero hasta el actual, aunque alguno venga vacío
+  const lista = [];
+  const claves = Object.keys(meses).sort();
+  if (claves.length) {
+    const ultimo = claves[claves.length - 1] > actual ? claves[claves.length - 1] : actual;
+    for (let c = claves[0]; c <= ultimo; c = corteMover(c, 1)) lista.push(mes(c));
+  }
+  // Control: lo operado según rutas y maniobras de cada corte
+  (rutas || []).forEach(x => { if (x.fecha && meses[corteDeFecha(x.fecha)]) meses[corteDeFecha(x.fecha)].operado += n(x.flete_siniva || x.flete); });
+  (maniobras || []).forEach(x => { if (x.fecha && meses[corteDeFecha(x.fecha)]) meses[corteDeFecha(x.fecha)].operado += n(x.cantidad) * n(x.tarifa); });
 
-    return {
-      filasServicio, trabajado, rutasSinPrecio, facturado, cobrado, porCobrar,
-      nFacturas: facturas.length,
-      filasGasto, totalGastos, gastosPendientes,
-    };
-  }, [ingresos, gastos, rutas, maniobras, unidades, clientes, desde, hasta]);
+  lista.forEach(m => {
+    m.ingresos = m.facturas - m.nc;
+    m.utilOper = m.ingresos - m.gastos;
+    m.impuesto = m.ingresos * TASA_SAT;
+    m.utilNeta = m.utilOper - m.intereses - m.impuesto;
+    m.margen   = m.ingresos > 0 ? m.utilNeta / m.ingresos : null;
+    m.cerrado  = m.corte < actual;
+    m.enCurso  = m.corte === actual;
+    m.difOperado = m.operado > 0 && Math.abs(m.facturas - m.operado) > m.operado * 0.01;
+  });
 
-  const periodo = desde || hasta ? `${desde || "inicio"} → ${hasta || "hoy"}` : "todo el historial";
-  const nRutas = r.filasServicio.filter(f => f.concepto !== "Maniobras").reduce((s, f) => s + f.cantidad, 0);
-  const nMan   = r.filasServicio.find(f => f.concepto === "Maniobras")?.cantidad || 0;
+  const year = hoy.slice(0, 4);
+  const cobradoAnio = (ingresos || [])
+    .filter(x => x.estatus === "Pagado" && (x.fecha_pago || "").startsWith(year) && corteFactura(x) !== CORTE_NOTA)
+    .reduce((s, x) => s + (x.tipo === "NC" ? -1 : 1) * n(x.siniva), 0);
+  // Pagos que entraron incompletos: el cliente depositó menos de lo facturado
+  const cortos = (ingresos || []).filter(x => x.estatus === "Pagado" && x.monto_cobrado != null && x.monto_cobrado !== "" && n(x.coniva) - n(x.monto_cobrado) > 0.01);
+  const limite = new Date(new Date(hoy + "T12:00:00Z") - 60 * 864e5).toISOString().slice(0, 10);
+  const vencidas = (ingresos || []).filter(x => x.tipo !== "NC" && !["Pagado", "Cancelado"].includes(x.estatus) && x.fcarga && x.fcarga < limite && corteFactura(x) !== CORTE_NOTA);
 
-  const escenarios = [
-    {
-      key: "trabajado", titulo: "Lo trabajado",
-      pregunta: "Si el cliente me pagara todo lo que trabajé",
-      etiqueta: "Ingresos (trabajado)", ingreso: r.trabajado,
-      nota: `${nRutas} ruta${nRutas !== 1 ? "s" : ""} y ${nMan} maniobra${nMan !== 1 ? "s" : ""}`,
-    },
-    {
-      key: "facturado", titulo: "Lo facturado",
-      pregunta: "Con lo que ya le facturé al cliente",
-      etiqueta: "Ingresos (facturado)", ingreso: r.facturado,
-      nota: r.trabajado - r.facturado > 0 ? `Te falta facturar ${fmt(r.trabajado - r.facturado)}` : `${r.nFacturas} factura${r.nFacturas !== 1 ? "s" : ""}`,
-    },
-    {
-      // Vista de caja: lo que entró contra lo que salió. Un negativo aquí no es pérdida
-      // si el cliente todavía debe facturas; por eso se muestra junto con lo que falta cobrar.
-      key: "cobrado", titulo: "Lo pagado", caja: true,
-      pregunta: "Con lo que el cliente ya me pagó",
-      etiqueta: "Ingresos (pagado)", ingreso: r.cobrado,
-    },
-  ];
-  const porCobrar = Math.max(r.porCobrar, 0);
+  return { lista, notas, sinCorte, gastosFuera, otorgados, pagosPrestamo, recibidos, cobradoAnio, year, cortos, vencidas };
+}
 
-  const card  = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: "18px 20px" };
-  const linea = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, padding: "7px 0" };
-  const titulo = { fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 12 };
+function TooltipResultados({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const m = payload[0].payload;
+  const fila = (color, label, valor, linea) => (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
+      <span style={{ display: "flex", alignItems: "center", gap: 6, color: C.muted }}>
+        <span style={{ width: 10, height: linea ? 2 : 10, borderRadius: 2, background: color }} />{label}
+      </span>
+      <strong style={{ color: valor < 0 ? ROJO : C.text }}>{fmtEntero(valor)}</strong>
+    </div>
+  );
+  return (
+    <div style={{ background: "#FFFFFF", border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", fontSize: 12, boxShadow: "0 4px 14px rgba(0,0,0,0.08)", display: "grid", gap: 4, minWidth: 210 }}>
+      <div style={{ fontWeight: 700, color: C.text }}>{nombreCorte(m.corte)}{m.enCurso ? " · en curso" : ""}</div>
+      <div style={{ color: C.muted, marginBottom: 2 }}>{rangoCorte(m.corte)}</div>
+      {fila(COLOR_INGRESOS, "Ingresos", m.ingresos)}
+      {fila(COLOR_GASTOS, "Gastos", m.gastos)}
+      {fila(COLOR_UTILIDAD, "Utilidad neta", m.utilNeta, true)}
+      <div style={{ color: C.muted }}>Margen neto: {pctTxt(m.margen)}</div>
+    </div>
+  );
+}
+
+function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, desde, hasta }) {
+  const hoy = new Date().toISOString().slice(0, 10);
+  const r = useMemo(
+    () => calcEstadoMensual({ ingresos, gastos, prestamos, rutas, maniobras, hoy }),
+    [ingresos, gastos, prestamos, rutas, maniobras, hoy]
+  );
+  const [sel, setSel] = useState(null);
+
+  // Cortes que tocan el filtro de fechas; la acumulada arranca en el primero visible
+  const filas = useMemo(() => {
+    let acum = 0;
+    return r.lista
+      .filter(m => (!desde || finCorte(m.corte) >= desde) && (!hasta || inicioCorte(m.corte) <= hasta))
+      .map(m => {
+        acum += m.utilNeta;
+        return { ...m, acumulada: acum, corto: `${MES_CORTO[+m.corte.slice(5, 7) - 1]} ${m.corte.slice(2, 4)}` };
+      });
+  }, [r, desde, hasta]);
+  const cerrados = filas.filter(m => m.cerrado);
+  const CAMPOS = ["facturas", "nc", "ingresos", "gastos", "utilOper", "intereses", "impuesto", "utilNeta"];
+  const tot = cerrados.reduce((t, m) => { CAMPOS.forEach(k => { t[k] += m[k]; }); return t; }, Object.fromEntries(CAMPOS.map(k => [k, 0])));
+  const margenTot = tot.ingresos > 0 ? tot.utilNeta / tot.ingresos : null;
+  const detalle = filas.find(m => m.corte === sel);
+  const saldoOtorgado = r.otorgados.reduce((s, x) => s + (parseFloat(x.siniva) || parseFloat(x.monto) || 0), 0);
+
+  const card   = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: "18px 20px", marginBottom: 14 };
+  const titulo = { fontSize: 15, fontWeight: 700, color: C.text };
+  const th  = { padding: "9px 12px", fontSize: 11, fontWeight: 600, color: C.muted, background: "#F0F4F0", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap", textAlign: "right" };
+  const td  = { padding: "9px 12px", fontSize: 13, color: C.text, borderBottom: "1px solid #E2E8E3", textAlign: "right", whiteSpace: "nowrap", verticalAlign: "top" };
+  const sub = { fontSize: 11, color: C.muted, fontWeight: 400 };
+  const num = (v, bold) => <span style={{ color: v < -0.5 ? ROJO : C.text, fontWeight: bold ? 700 : 400 }}>{fmtEntero(v)}</span>;
+  const nota = { fontSize: 13, color: C.text, padding: "8px 0", borderBottom: `1px solid ${C.border}`, lineHeight: 1.5 };
+  const leyenda = (color, label, linea) => (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <span style={{ width: 12, height: linea ? 2 : 12, borderRadius: 3, background: color }} />{label}
+    </span>
+  );
+
+  if (filas.length === 0) return <div style={{ fontSize: 13, color: C.muted }}>Sin facturas ni gastos para mostrar.</div>;
 
   return (
     <div>
       <div style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>
-        Período: <strong style={{ color: C.text }}>{periodo}</strong> · Todos los montos son <strong style={{ color: C.text }}>sin IVA</strong>
+        Por corte del cliente (del 26 al 25) · <strong style={{ color: C.text }}>sin IVA</strong> · Ingresos = facturas − notas de crédito, se hayan cobrado o no.
+        Haz clic en un mes para ver su detalle.
       </div>
 
-      {/* ── Las tres cuentas: ingresos − gastos = utilidad ── */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: 14, marginBottom: 20 }}>
-        {escenarios.map((e, i) => {
-          const util = e.ingreso - r.totalGastos;
-          const gana = util >= 0;
-          const alCobrar = util + porCobrar;
-          // En la vista de caja, ámbar = negativo pero se recupera al cobrar; rojo = ni cobrando todo alcanza
-          const colorCaja = gana ? C.greenStrong : alCobrar >= 0 ? "#B45309" : "#C62828";
-          const borde = e.caja ? (gana ? C.green : colorCaja) : (gana ? C.green : "#C62828");
-          return (
-            <div key={e.key} style={{ ...card, borderTop: `4px solid ${borde}` }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>{i + 1}. {e.titulo}</div>
-              <div style={{ fontSize: 13, color: C.muted, marginBottom: 12 }}>{e.pregunta}</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginBottom: 14 }}>
+        <MiniKpi label="Ingresos" value={fmtEntero(tot.ingresos)} sub={`${cerrados.length} meses cerrados`} />
+        <MiniKpi label="Gastos de operación" value={fmtEntero(tot.gastos)} sub={`${pctTxt(tot.ingresos ? tot.gastos / tot.ingresos : null)} de los ingresos`} />
+        <MiniKpi label="Utilidad neta" value={fmtEntero(tot.utilNeta)} sub="después de intereses e impuesto" color={tot.utilNeta < 0 ? ROJO : C.greenStrong} />
+        <MiniKpi label="Margen neto" value={pctTxt(margenTot)} sub="de cada peso facturado" color={margenTot < 0 ? ROJO : C.greenStrong} />
+      </div>
 
-              <div style={linea}>
-                <span style={{ fontSize: 14, color: C.text }}>{e.etiqueta}</span>
-                <span style={{ fontSize: 16, fontWeight: 700, color: C.green }}>{fmt(e.ingreso)}</span>
-              </div>
-              <div style={{ ...linea, borderBottom: `2px solid ${C.text}` }}>
-                <span style={{ fontSize: 14, color: C.text }}>− Gastos pagados</span>
-                <span style={{ fontSize: 16, fontWeight: 700, color: "#C62828" }}>{fmt(r.totalGastos)}</span>
-              </div>
-              <div style={{ ...linea, paddingTop: 10 }}>
-                <span style={{ fontSize: 15, fontWeight: 800, color: C.text }}>= {e.caja ? "Saldo en caja" : gana ? "Ganancia" : "Pérdida"}</span>
-                <span style={{ fontSize: 24, fontWeight: 800, color: e.caja ? colorCaja : gana ? C.greenStrong : "#C62828" }}>{fmt(util)}</span>
-              </div>
+      <div style={card}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+          <div style={titulo}>Ingresos vs gastos por mes de corte</div>
+          <div style={{ display: "flex", gap: 14, fontSize: 12, color: C.muted, flexWrap: "wrap" }}>
+            {leyenda(COLOR_INGRESOS, "Ingresos")}
+            {leyenda(COLOR_GASTOS, "Gastos")}
+            {leyenda(COLOR_UTILIDAD, "Utilidad neta", true)}
+          </div>
+        </div>
+        <ResponsiveContainer width="100%" height={300}>
+          <ComposedChart data={filas} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2} barCategoryGap="22%">
+            <CartesianGrid stroke="#EEF1EE" vertical={false} />
+            <XAxis dataKey="corto" tick={{ fontSize: 11, fill: C.muted }} tickLine={false} axisLine={{ stroke: C.border }} interval="preserveStartEnd" />
+            <YAxis tickFormatter={fmtCorto} tick={{ fontSize: 11, fill: C.muted }} tickLine={false} axisLine={false} width={56} />
+            <ReferenceLine y={0} stroke="#9CA89F" />
+            <Tooltip content={<TooltipResultados />} cursor={{ fill: "rgba(19,32,25,0.04)" }} />
+            <Bar dataKey="ingresos" fill={COLOR_INGRESOS} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
+              {filas.map(m => <Cell key={m.corte} fillOpacity={m.enCurso ? 0.4 : 1} />)}
+            </Bar>
+            <Bar dataKey="gastos" fill={COLOR_GASTOS} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
+              {filas.map(m => <Cell key={m.corte} fillOpacity={m.enCurso ? 0.4 : 1} />)}
+            </Bar>
+            <Line dataKey="utilNeta" stroke={COLOR_UTILIDAD} strokeWidth={2} dot={{ r: 4, fill: COLOR_UTILIDAD, stroke: "#FFFFFF", strokeWidth: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+        {filas.some(m => m.enCurso) && (
+          <div style={{ fontSize: 11, color: C.muted, marginTop: 6 }}>Las barras claras son el corte en curso: todavía faltan facturas y gastos.</div>
+        )}
+      </div>
 
-              {e.caja ? (
-                <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 10, background: porCobrar > 0 ? "#FFFBEB" : "#F0FAF0", border: `1px solid ${porCobrar > 0 ? "#FDE68A" : "#C8E6C9"}`, fontSize: 13 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                    <span style={{ fontWeight: 700, color: C.text }}>El cliente te debe</span>
-                    <strong style={{ color: "#B45309" }}>{fmt(porCobrar)}</strong>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 4 }}>
-                    <span style={{ color: C.muted }}>Cuando te pague, tu saldo será</span>
-                    <strong style={{ color: alCobrar >= 0 ? C.greenStrong : "#C62828" }}>{fmt(alCobrar)}</strong>
-                  </div>
-                  {!gana && alCobrar >= 0 && (
-                    <div style={{ fontSize: 12, color: "#92400E", marginTop: 6 }}>
-                      No es pérdida: es dinero que adelantaste mientras el cliente te paga.
+      <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                <th style={{ ...th, textAlign: "left" }}>Mes de corte</th>
+                <th style={th}>Ingresos</th><th style={th}>Gastos</th><th style={th}>Utilidad operativa</th>
+                <th style={th}>Intereses</th><th style={th}>Impuesto {TASA_SAT * 100}%</th>
+                <th style={th}>Utilidad neta</th><th style={th}>Margen</th><th style={th}>Acumulada</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map(m => (
+                <tr key={m.corte} onClick={() => setSel(sel === m.corte ? null : m.corte)}
+                  style={{ cursor: "pointer", background: sel === m.corte ? "#F0FAF0" : m.enCurso ? "#FAFAF7" : "#FFFFFF" }}>
+                  <td style={{ ...td, textAlign: "left" }}>
+                    <div style={{ fontWeight: 600 }}>
+                      {nombreCorte(m.corte)}
+                      {m.enCurso && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10, background: "#FEF3C7", color: "#92400E" }}>en curso</span>}
                     </div>
-                  )}
-                </div>
-              ) : (
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 8, fontSize: 12, color: C.muted, flexWrap: "wrap" }}>
-                  <span>{e.nota}</span>
-                  {e.ingreso > 0 && (() => {
-                    const c = Math.round(util / e.ingreso * 100);
-                    return <span>{c >= 0 ? `Te quedan ${c} centavos de cada peso` : `Pierdes ${-c} centavos por cada peso`}</span>;
-                  })()}
+                    <div style={sub}>{rangoCorte(m.corte)}</div>
+                  </td>
+                  <td style={td}>
+                    {num(m.ingresos)}
+                    {m.nc > 0 && <div style={sub}>NC −{fmtEntero(m.nc)}</div>}
+                    {m.difOperado && m.cerrado && <div style={{ ...sub, color: "#B45309" }} title="Lo facturado no coincide con lo operado según rutas">⚠ vs rutas</div>}
+                  </td>
+                  <td style={td}>{num(m.gastos)}</td>
+                  <td style={td}>{num(m.utilOper)}</td>
+                  <td style={td}>{m.intereses ? num(-m.intereses) : <span style={sub}>—</span>}</td>
+                  <td style={td}>{num(-m.impuesto)}</td>
+                  <td style={td}>{num(m.utilNeta, true)}</td>
+                  <td style={td}>{m.enCurso ? <span style={sub}>—</span> : <span style={{ color: m.margen < 0 ? ROJO : C.text }}>{pctTxt(m.margen)}</span>}</td>
+                  <td style={td}>{num(m.acumulada)}</td>
+                </tr>
+              ))}
+              <tr style={{ background: "#F5F7F4" }}>
+                <td style={{ ...td, textAlign: "left", fontWeight: 800, borderBottom: "none" }}>
+                  Total meses cerrados
+                  <div style={sub}>{cerrados.length ? `${nombreCorte(cerrados[0].corte)} – ${nombreCorte(cerrados[cerrados.length - 1].corte)}` : "—"}</div>
+                </td>
+                <td style={{ ...td, fontWeight: 700, borderBottom: "none" }}>{num(tot.ingresos, true)}</td>
+                <td style={{ ...td, borderBottom: "none" }}>{num(tot.gastos, true)}</td>
+                <td style={{ ...td, borderBottom: "none" }}>{num(tot.utilOper, true)}</td>
+                <td style={{ ...td, borderBottom: "none" }}>{num(-tot.intereses, true)}</td>
+                <td style={{ ...td, borderBottom: "none" }}>{num(-tot.impuesto, true)}</td>
+                <td style={{ ...td, borderBottom: "none" }}>{num(tot.utilNeta, true)}</td>
+                <td style={{ ...td, borderBottom: "none", fontWeight: 700 }}>{pctTxt(margenTot)}</td>
+                <td style={{ ...td, borderBottom: "none" }} />
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {detalle && (
+        <div style={card}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+            <div style={titulo}>{nombreCorte(detalle.corte)} · {rangoCorte(detalle.corte)}</div>
+            <button onClick={() => setSel(null)} style={{ fontSize: 12, color: C.muted, background: "transparent", border: `1px solid ${C.border}`, borderRadius: 8, padding: "4px 10px", cursor: "pointer" }}>Cerrar</button>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18 }}>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>Facturas y notas de crédito</div>
+              {detalle.docs.length === 0 ? <div style={sub}>Sin facturas en este corte.</div> :
+                [...detalle.docs].sort((a, b) => (a.fcarga || "").localeCompare(b.fcarga || "")).map(x => (
+                  <div key={x.id || x.factura} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
+                    <span style={{ minWidth: 0 }}>
+                      <div style={{ color: C.text, overflow: "hidden", textOverflow: "ellipsis" }}>{(x.periodo || x.notas || x.factura || "").trim() || "Sin descripción"}</div>
+                      <div style={sub}>{x.tipo === "NC" ? "Nota de crédito" : "Factura"} · {x.fcarga || "sin fecha"} · {x.estatus || "Pendiente"}</div>
+                    </span>
+                    <span style={{ whiteSpace: "nowrap" }}>{num((x.tipo === "NC" ? -1 : 1) * (parseFloat(x.siniva) || 0))}</span>
+                  </div>
+                ))}
+              {detalle.porCobrar > 0.5 && <div style={{ fontSize: 12, color: "#B45309", marginTop: 8 }}>Por cobrar de este corte: {fmtEntero(detalle.porCobrar)}</div>}
+              {detalle.operado > 0 && (
+                <div style={{ fontSize: 12, color: C.muted, marginTop: 8 }}>
+                  Operado según rutas: <strong style={{ color: C.text }}>{fmtEntero(detalle.operado)}</strong> · facturado {fmtEntero(detalle.facturas)}
+                  {Math.abs(detalle.facturas - detalle.operado) > 0.5 && <> · diferencia <strong style={{ color: detalle.difOperado ? "#B45309" : C.text }}>{fmtEntero(detalle.facturas - detalle.operado)}</strong></>}
                 </div>
               )}
             </div>
-          );
-        })}
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>De ingresos a utilidad</div>
+              {[
+                ["Ingresos", detalle.ingresos, true],
+                ...Object.entries(detalle.porTipo).sort((a, b) => b[1] - a[1]).map(([t, v]) => [`− ${t}`, -v]),
+                ["= Utilidad operativa", detalle.utilOper, true],
+                ...(detalle.intereses ? [["− Intereses de préstamos", -detalle.intereses]] : []),
+                [`− Impuesto ${TASA_SAT * 100}%`, -detalle.impuesto],
+                ["= Utilidad neta", detalle.utilNeta, true],
+              ].map(([label, v, bold]) => (
+                <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13, fontWeight: bold ? 700 : 400 }}>
+                  <span>{label}</span>
+                  <span style={{ display: "flex", gap: 10 }}>
+                    {!bold && detalle.ingresos > 0 && <span style={sub}>{pctTxt(-v / detalle.ingresos)}</span>}
+                    {num(v, bold)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={card}>
+        <div style={{ ...titulo, marginBottom: 4 }}>Préstamos</div>
+        <div style={{ fontSize: 12, color: C.muted, marginBottom: 10 }}>
+          El dinero de un préstamo no es ingreso ni gasto: solo el interés es gasto, repartido entre los meses que duró.
+        </div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "6px 0" }}>Recibidos</div>
+        {r.recibidos.length === 0 ? <div style={sub}>Sin préstamos registrados en el módulo Préstamos.</div> : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr>
+                <th style={{ ...th, textAlign: "left" }}>Concepto</th><th style={th}>Recibido</th><th style={th}>Liquidado</th>
+                <th style={th}>Interés</th><th style={th}>Costo</th><th style={{ ...th, textAlign: "left" }}>Estatus</th>
+              </tr></thead>
+              <tbody>
+                {r.recibidos.map(p => (
+                  <tr key={p.id}>
+                    <td style={{ ...td, textAlign: "left", whiteSpace: "normal" }}>{p.concepto || "—"}{p.notas && <div style={sub}>{p.notas}</div>}</td>
+                    <td style={td}>{fmtEntero(p.recibido)}<div style={sub}>{p.fecha_recepcion || "—"}</div></td>
+                    <td style={td}>{p.fecha_pago ? <>{fmtEntero(p.monto_pago)}<div style={sub}>{p.fecha_pago}</div></> : <span style={sub}>Pendiente</span>}</td>
+                    <td style={td}>{p.interes ? fmtEntero(p.interes) : "—"}</td>
+                    <td style={td}>
+                      {p.interes > 0 && p.recibido > 0 && p.dias > 0 ? <>
+                        {(p.interes / p.recibido * 100).toFixed(1)}% en {p.dias} días
+                        <div style={sub}>≈ {pctTxt(p.interes / p.recibido * 365 / p.dias)} anual</div>
+                      </> : "—"}
+                    </td>
+                    <td style={{ ...td, textAlign: "left" }}><Chip label={p.estatus} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {r.pagosPrestamo.length > 0 && (
+          <div style={{ fontSize: 12, color: C.muted, marginTop: 8 }}>
+            Pagos de préstamo capturados en Gastos (no se restan como gasto; el interés sale de la tabla de arriba):{" "}
+            {r.pagosPrestamo.map(x => `${(x.concepto || "").trim()} ${fmtEntero(parseFloat(x.monto) || 0)} (${x.fecha})`).join(" · ")}
+          </div>
+        )}
+        <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "16px 0 6px" }}>
+          Prestados por la empresa · por recuperar {fmtEntero(saldoOtorgado)}
+        </div>
+        {r.otorgados.length === 0 ? <div style={sub}>Sin préstamos otorgados (gastos tipo “{GASTO_PRESTAMO_OTORGADO}”).</div> :
+          [...r.otorgados].sort((a, b) => (a.fecha || "").localeCompare(b.fecha || "")).map(x => (
+            <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
+              <span>{(x.concepto || "").trim() || "Sin concepto"} <span style={sub}>· {x.fecha || "sin fecha"}</span></span>
+              <span>{num(parseFloat(x.monto) || 0)}</span>
+            </div>
+          ))}
       </div>
 
-      {/* ── Detalle ── */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 14 }}>
-        <div style={card}>
-          <div style={titulo}>¿De dónde sale lo trabajado?</div>
-          {r.filasServicio.length === 0
-            ? <div style={{ fontSize: 13, color: C.muted }}>Sin rutas ni maniobras en este período.</div>
-            : r.filasServicio.map(f => (
-              <div key={f.concepto} style={{ ...linea, borderBottom: `1px solid ${C.border}` }}>
-                <span style={{ fontSize: 13, color: C.text }}>
-                  {f.concepto} <span style={{ color: C.muted }}>· {f.cantidad} × {fmt(f.cantidad ? f.importe / f.cantidad : 0)}</span>
-                </span>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{fmt(f.importe)}</span>
-              </div>
-            ))}
-          {r.filasServicio.length > 0 && (
-            <>
-              <div style={{ ...linea, paddingTop: 10 }}>
-                <span style={{ fontSize: 14, fontWeight: 800 }}>Total trabajado</span>
-                <span style={{ fontSize: 16, fontWeight: 800, color: C.green }}>{fmt(r.trabajado)}</span>
-              </div>
-              <div style={{ fontSize: 12, color: C.muted }}>Con IVA, el cliente debe pagarte {fmt(r.trabajado * (1 + IVA_PCT / 100))}</div>
-            </>
-          )}
-          {r.rutasSinPrecio > 0 && (
-            <div style={{ marginTop: 10, fontSize: 12, color: "#B45309" }}>
-              ⚠ {r.rutasSinPrecio} ruta{r.rutasSinPrecio !== 1 ? "s" : ""} sin precio (unidad sin tipo u Otro). Captura su flete en Rutas.
-            </div>
-          )}
+      <div style={card}>
+        <div style={{ ...titulo, marginBottom: 6 }}>Notas al estado de resultados</div>
+        {r.notas.map(x => (
+          <div key={x.id || x.factura} style={nota}>
+            <strong>{(x.periodo || x.factura || "").trim()}</strong> · {x.fcarga || "sin fecha"} · {fmtEntero(parseFloat(x.siniva) || 0)}
+            <div style={sub}>No es ingreso de operación (no lleva IVA o se marcó como nota): no se incluye en los ingresos ni en la utilidad.</div>
+          </div>
+        ))}
+        {r.cortos.length > 0 && (
+          <div style={nota}>
+            <strong>Pagos que entraron incompletos:</strong> el cliente depositó {fmtEntero(r.cortos.reduce((s, x) => s + (parseFloat(x.coniva) || 0) - (parseFloat(x.monto_cobrado) || 0), 0))} menos
+            de lo facturado en {r.cortos.length} factura{r.cortos.length !== 1 ? "s" : ""} ({[...new Set(r.cortos.map(x => nombreCorte(corteFactura(x) || corteDeFecha(x.fcarga))))].join(", ")}).
+            <div style={sub}>La utilidad usa lo facturado; esta diferencia no se ha cobrado.</div>
+          </div>
+        )}
+        <div style={nota}>
+          <strong>Impuesto:</strong> {TASA_SAT * 100}% sobre los ingresos sin IVA de cada corte, la misma tasa del dashboard. Se paga conforme el cliente paga.
+          <div style={sub}>El IVA no es ingreso: de cada depósito, el 12% neto (16% cobrado − 4% que retiene el cliente) le corresponde al SAT, menos el IVA de gastos con factura.</div>
         </div>
-
-        <div style={card}>
-          <div style={titulo}>¿En qué se gastó?</div>
-          {r.filasGasto.length === 0
-            ? <div style={{ fontSize: 13, color: C.muted }}>Sin gastos pagados en este período.</div>
-            : r.filasGasto.map(([tipo, monto]) => (
-              <div key={tipo} style={{ ...linea, borderBottom: `1px solid ${C.border}` }}>
-                <span style={{ fontSize: 13, color: C.text }}>{tipo}</span>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{fmt(monto)}</span>
-              </div>
-            ))}
-          {r.filasGasto.length > 0 && (
-            <div style={{ ...linea, paddingTop: 10 }}>
-              <span style={{ fontSize: 14, fontWeight: 800 }}>Total gastos pagados</span>
-              <span style={{ fontSize: 16, fontWeight: 800, color: "#C62828" }}>{fmt(r.totalGastos)}</span>
-            </div>
-          )}
-          {r.gastosPendientes > 0 && (
-            <div style={{ fontSize: 12, color: C.muted }}>Además tienes {fmt(r.gastosPendientes)} en gastos por pagar (no se restan).</div>
-          )}
-        </div>
+        {r.cobradoAnio > TOPE_RESICO && (
+          <div style={{ ...nota, color: "#92400E" }}>
+            <strong>⚠ Ingresos cobrados en {r.year}: {fmtEntero(r.cobradoAnio)} sin IVA.</strong> El tope anual de RESICO persona física es {fmtEntero(TOPE_RESICO)}. Revísalo con tu contador.
+          </div>
+        )}
+        {r.vencidas.length > 0 && (
+          <div style={{ ...nota, color: "#92400E" }}>
+            <strong>⚠ Facturas con más de 60 días sin cobrar: {fmtEntero(r.vencidas.reduce((s, x) => s + (parseFloat(x.coniva) || 0), 0))} con IVA</strong>
+            {r.vencidas.map(x => <div key={x.id || x.factura} style={sub}>{(x.periodo || x.factura || "").trim()} · {x.fcarga} · {fmtEntero(parseFloat(x.coniva) || 0)}</div>)}
+          </div>
+        )}
+        {r.gastosFuera.length > 0 && (
+          <div style={{ ...nota, color: "#92400E" }}>
+            <strong>⚠ Gastos con fecha fuera de rango (no se incluyen, corrige la fecha en Gastos):</strong>
+            {r.gastosFuera.map(x => <div key={x.id} style={sub}>{x.fecha || "sin fecha"} · {(x.concepto || "").trim() || "Sin concepto"} · {fmtEntero(parseFloat(x.siniva) || parseFloat(x.monto) || 0)}</div>)}
+          </div>
+        )}
+        {r.sinCorte.length > 0 && (
+          <div style={{ ...nota, color: "#92400E" }}>
+            <strong>⚠ Facturas sin fecha de carga (no se pueden ubicar en un corte):</strong>
+            {r.sinCorte.map(x => <div key={x.id || x.factura} style={sub}>{(x.periodo || x.factura || "").trim()} · {fmtEntero(parseFloat(x.siniva) || 0)}</div>)}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -4528,7 +4807,7 @@ export default function VDLModulos({ onLogout }) {
       s + ingSign(r) * (efectivoConIVA(r) - efectivoSinIVA(r)), 0);
 
     // Retención SAT: 2.5% sobre la base sin IVA cobrada
-    const retencionSAT = ingPagSinIVABruto * 0.025;
+    const retencionSAT = ingPagSinIVABruto * TASA_SAT;
     const ingPagSinIVA = ingPagSinIVABruto - retencionSAT;
 
     // Gastos
@@ -4778,7 +5057,7 @@ export default function VDLModulos({ onLogout }) {
         {/* MODULE CONTENT */}
         <div style={{ flex: 1, padding: "20px clamp(12px, 3vw, 28px)" }}>
           {mod === "dashboard"  && <ModDashboard  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} prestamos={prestamos || []} desde={desde} hasta={hasta} />}
-          {mod === "resultados" && <ModResultados ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} maniobras={maniobras || []} unidades={unidades || []} clientes={clientes || []} desde={desde} hasta={hasta} />}
+          {mod === "resultados" && <ModResultados ingresos={ingresos || []} gastos={gastos || []} prestamos={prestamos || []} rutas={rutas || []} maniobras={maniobras || []} desde={desde} hasta={hasta} />}
           {mod === "consultas"  && <ModConsultas  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} />}
           {mod === "ingresos"   && <ModIngresos   data={ingresos}   reload={reloadIngresos}   desde={desde} hasta={hasta} />}
           {mod === "gastos"     && <ModGastos     data={gastos}     reload={reloadGastos}     desde={desde} hasta={hasta} rutas={rutas || []} operadores={operadores || []} />}
