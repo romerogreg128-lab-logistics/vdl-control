@@ -46,8 +46,11 @@ export default function Login({ onLogin }) {
         background: "url(/fondo-login.jpg) center / contain no-repeat",
       }} />
 
+      {/* El cuadro va un poco a la derecha para no tapar el "VDL Logistic" de la foto;
+          en pantallas angostas (celular) se queda centrado */}
       <div style={{
         position: "relative",
+        left: "clamp(0px, calc(50vw - 240px), 100px)",
         background: "#F5F7F4",
         borderRadius: 16,
         padding: "48px 40px",
