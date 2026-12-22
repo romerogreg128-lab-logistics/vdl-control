@@ -1,2 +1,48 @@
 @import "tailwindcss";
 @source "../";
+
+:root {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
+}
+
+html, body { background: #F3F5F4; }
+body {
+  font-family: var(--font-sans);
+  color: #111A15;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+button, input, select, textarea { font-family: inherit; }
+::selection { background: #CFE6D6; color: #0B1712; }
+::placeholder { color: #A0AAA4; }
+
+/* Cifras del mismo ancho donde se comparan en columna: tablas y ejes de gráficas */
+table, .recharts-cartesian-axis-tick text { font-variant-numeric: tabular-nums; }
+
+/* Foco visible y suave en campos de captura */
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus, textarea:focus {
+  border-color: #1D6F42 !important;
+  box-shadow: 0 0 0 3px rgba(29, 111, 66, 0.14);
+}
+input:disabled, select:disabled, textarea:disabled { background-color: #F6F8F7 !important; color: #66736C !important; }
+button:focus-visible, a:focus-visible { outline: 2px solid #1D6F42; outline-offset: 2px; }
+button { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; }
+button:not(:disabled):active { transform: translateY(0.5px); }
+
+/* Filas de tabla: resaltado al pasar el mouse */
+main table tbody tr { transition: background-color .12s; }
+main table tbody tr:hover > td { background-color: rgba(17, 26, 21, 0.022); }
+
+/* Barras de desplazamiento discretas */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #CDD4D0; border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: #AEB8B2; border: 3px solid transparent; background-clip: content-box; }
+aside ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border: 3px solid transparent; background-clip: content-box; }
+
+/* Gráficas: sin contorno de foco al hacer clic */
+.recharts-wrapper, .recharts-surface { outline: none; }
+.recharts-wrapper *:focus { outline: none; }

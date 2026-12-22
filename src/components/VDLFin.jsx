@@ -3,7 +3,7 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import {
   ResponsiveContainer, ComposedChart, BarChart, Bar, Line, Area, XAxis, YAxis,
-  CartesianGrid, Tooltip, Legend, ReferenceLine, ReferenceDot, Cell,
+  CartesianGrid, Tooltip, ReferenceLine, ReferenceDot, Cell,
 } from "recharts";
 // Font loaded via next/font or <link> in layout — uses system stack as fallback
 const LOGO_SRC = "data:image/png;base64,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";
@@ -11,53 +11,64 @@ import { supabase as sb } from "../lib/supabase/client";
 
 // ─── PALETA ───────────────────────────────────────────────────────────────
 const C = {
-  bg:          "#F5F7F4",
-  sidebar:     "#0B1F17",
-  sidebarActive:"#173428",
+  bg:          "#F3F5F4",
+  sidebar:     "#0B1712",
+  sidebarActive:"rgba(255,255,255,0.07)",
   card:        "#FFFFFF",
-  border:      "#E2E8E3",
-  text:        "#132019",
-  muted:       "#6B7A72",
-  green:       "#2E7D32",
-  greenSoft:   "#DDEEDC",
-  greenStrong: "#0F5C2E",
+  border:      "#E3E8E5",
+  borderSoft:  "#EEF1EF",
+  head:        "#F7F9F8",   // encabezado de tablas
+  text:        "#111A15",
+  text2:       "#3B4741",
+  muted:       "#66736C",
+  faint:       "#97A29C",
+  green:       "#1D6F42",
+  greenSoft:   "#E6F2EA",
+  greenStrong: "#14532D",
   lime:        "#74B72E",
 };
+const SOMBRA = "0 1px 2px rgba(16,24,20,0.04), 0 1px 3px rgba(16,24,20,0.03)";
+const MONO = "var(--font-mono)";
 
+// Colores de series para gráficas: orden fijo, validado para daltonismo (ΔE ≥ 9 entre vecinos)
+const SERIE = { azul: "#2a78d6", naranja: "#eb6834", aqua: "#1baf7a", amarillo: "#eda100", magenta: "#e87ba4", verde: "#008300", violeta: "#6250d6", rojo: "#e34948" };
+const SERIES_ORDEN = Object.values(SERIE);
+const GRIS_SERIE = "#A3ADA7";
+
+// Cada tipo de gasto conserva su color en toda la app (no depende de su lugar en el ranking)
+const COLOR_TIPO_GASTO = {
+  Combustible: SERIE.azul, "Nómina": SERIE.naranja, Caseta: SERIE.aqua, Mantenimiento: SERIE.amarillo,
+  Llantas: SERIE.magenta, Estacionamiento: SERIE.verde, Gasolina: SERIE.violeta, Impuesto: SERIE.rojo,
+  "Préstamo otorgado": "#5E6B64", "Pago de préstamo": "#5E6B64", Otro: GRIS_SERIE,
+};
+const COLOR_TIPO_UNIDAD = { Moto: SERIE.azul, "Sedán": SERIE.naranja, "Small Van": SERIE.aqua, Van: SERIE.amarillo, "Large Van": SERIE.magenta };
+
+// Etiquetas de estatus: fondo suave, texto oscuro del mismo tono y punto de color
+const TONOS = {
+  bien:   { bg: "#E8F4EC", color: "#17603A", dot: "#1FA055" },
+  aviso:  { bg: "#FDF3E2", color: "#8A4A0B", dot: "#E39B1B" },
+  critico:{ bg: "#FCEBEA", color: "#A3271F", dot: "#D93A30" },
+  info:   { bg: "#E9F1FC", color: "#1D4F91", dot: "#3B7DDD" },
+  neutro: { bg: "#EFF2F0", color: "#4A5650", dot: "#97A29C" },
+  violeta:{ bg: "#EFEDFB", color: "#4636A8", dot: "#6250d6" },
+};
 const CHIP_MAP = {
-  // tipo_gasto
-  Combustible:    { bg: "#1565C0", color: "#fff" },
-  Gasolina:       { bg: "#1565C0", color: "#fff" },
-  Caseta:         { bg: "#37474F", color: "#fff" },
-  "Nómina":       { bg: "#E65100", color: "#fff" },
-  Impuesto:       { bg: "#B71C1C", color: "#fff" },
-  Estacionamiento:{ bg: "#546E7A", color: "#fff" },
-  Mantenimiento:  { bg: "#4527A0", color: "#fff" },
-  Llantas:        { bg: "#6A1B9A", color: "#fff" },
-  Otro:           { bg: "#455A64", color: "#fff" },
-  "Préstamo otorgado": { bg: "#00695C", color: "#fff" },
-  "Pago de préstamo":  { bg: "#5D4037", color: "#fff" },
   // estatus pago gastos
-  Pagado:         { bg: "#1B5E20", color: "#fff" },
-  "Por pagar":    { bg: "#E65100", color: "#fff" },
-  "En revisión":  { bg: "#0D47A1", color: "#fff" },
+  Pagado:         TONOS.bien,
+  "Por pagar":    TONOS.aviso,
+  "En revisión":  TONOS.info,
   // estatus ingresos
-  Activo:         { bg: "#2E7D32", color: "#fff" },
-  Pendiente:      { bg: "#F57F17", color: "#fff" },
-  Vencido:        { bg: "#C62828", color: "#fff" },
-  Cancelado:      { bg: "#546E7A", color: "#fff" },
-  "En taller":    { bg: "#BF360C", color: "#fff" },
-  Inactivo:       { bg: "#546E7A", color: "#fff" },
-  Vacaciones:     { bg: "#1565C0", color: "#fff" },
-  Baja:           { bg: "#B71C1C", color: "#fff" },
-  // tipo_unidad / propiedad
-  Tercera:        { bg: "#4527A0", color: "#fff" },
-  Propia:         { bg: "#1B5E20", color: "#fff" },
-  Moto:           { bg: "#37474F", color: "#fff" },
-  "Sedán":        { bg: "#37474F", color: "#fff" },
-  "Small Van":    { bg: "#0D47A1", color: "#fff" },
-  Van:            { bg: "#1565C0", color: "#fff" },
-  "Large Van":    { bg: "#283593", color: "#fff" },
+  Activo:         TONOS.bien,
+  Pendiente:      TONOS.aviso,
+  Vencido:        TONOS.critico,
+  Cancelado:      TONOS.neutro,
+  "En taller":    TONOS.aviso,
+  Inactivo:       TONOS.neutro,
+  Vacaciones:     TONOS.info,
+  Baja:           TONOS.critico,
+  // propiedad
+  Tercera:        TONOS.violeta,
+  Propia:         TONOS.bien,
 };
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────
@@ -192,33 +203,43 @@ async function findRutasExistentes(fechas, operador, cliente_id) {
 
 // ─── SHARED STYLES ────────────────────────────────────────────────────────
 const inputStyle = {
-  padding: "8px 12px", borderRadius: 10, border: "1px solid #E2E8E3",
-  fontSize: 13, color: "#132019", background: "#FFFFFF",
+  padding: "8px 11px", borderRadius: 8, border: "1px solid #D8DFDB",
+  fontSize: 13, lineHeight: "18px", color: "#111A15", background: "#FFFFFF",
   outline: "none", fontFamily: "inherit", width: "100%", boxSizing: "border-box",
+  boxShadow: "0 1px 0 rgba(16,24,20,0.03)", transition: "border-color .15s, box-shadow .15s",
 };
 const selectStyle = {
   ...inputStyle,
   appearance: "none", WebkitAppearance: "none",
-  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236B7A72' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`,
-  backgroundRepeat: "no-repeat", backgroundPosition: "right 12px center",
-  paddingRight: 34, cursor: "pointer",
+  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%2366736C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E")`,
+  backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center",
+  paddingRight: 32, cursor: "pointer",
 };
+// Tarjetas, botones y tablas: un solo estilo en toda la app
+const cardStyle = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 12, boxShadow: SOMBRA };
+const tablaWrap = { ...cardStyle, overflowX: "auto" };
+const btnPrimario = { display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, border: "1px solid transparent", background: C.green, color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer", boxShadow: "0 1px 2px rgba(16,24,20,0.12)", fontFamily: "inherit" };
+const btnSecundario = { display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, border: `1px solid #D8DFDB`, background: "#FFFFFF", color: C.text2, fontSize: 13, fontWeight: 500, cursor: "pointer", boxShadow: "0 1px 0 rgba(16,24,20,0.03)", fontFamily: "inherit" };
+const eyebrow = { fontSize: 11, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" };
 
 // ─── BASE COMPONENTS ──────────────────────────────────────────────────────
 
 function Chip({ label }) {
-  if (!label) return <span style={{ color: C.muted, fontSize: 12 }}>—</span>;
-  const s = CHIP_MAP[label] || { bg: "#E2E8E3", color: "#4A5C52" };
+  if (!label) return <span style={{ color: C.faint, fontSize: 12 }}>—</span>;
+  // Estatus: tono suave. Tipos de gasto y de unidad: neutro con el punto de su color fijo
+  const cat = COLOR_TIPO_GASTO[label] || COLOR_TIPO_UNIDAD[label];
+  const s = CHIP_MAP[label] || { ...TONOS.neutro, color: C.text2, dot: cat || TONOS.neutro.dot };
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", padding: "2px 10px", borderRadius: 20, fontSize: 11, fontWeight: 600, background: s.bg, color: s.color }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 8px 2px 7px", borderRadius: 999, fontSize: 12, fontWeight: 500, lineHeight: "18px", background: s.bg, color: s.color, whiteSpace: "nowrap" }}>
+      <span style={{ width: 6, height: 6, borderRadius: "50%", background: s.dot, flexShrink: 0 }} />
       {label}
     </span>
   );
 }
 
 function IdBadge({ id }) {
-  if (!id) return <span style={{ color: C.muted }}>—</span>;
-  return <span style={{ fontFamily: "monospace", fontSize: 11, background: "#ECF1EC", color: C.muted, padding: "2px 7px", borderRadius: 5, border: "1px solid #E2E8E3" }}>{id}</span>;
+  if (!id) return <span style={{ color: C.faint }}>—</span>;
+  return <span style={{ fontFamily: MONO, fontSize: 11.5, background: "#F3F5F4", color: C.text2, padding: "2px 6px", borderRadius: 5, border: `1px solid ${C.border}`, whiteSpace: "nowrap" }}>{id}</span>;
 }
 
 function Select({ value, onChange, options, placeholder = "Seleccionar...", disabled = false }) {
@@ -233,26 +254,29 @@ function Select({ value, onChange, options, placeholder = "Seleccionar...", disa
 
 function Field({ label, children, span2 = false }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4, gridColumn: span2 ? "span 2" : undefined }}>
-      <label style={{ fontSize: 11, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>{label}</label>
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, gridColumn: span2 ? "span 2" : undefined }}>
+      <label style={{ fontSize: 12.5, fontWeight: 500, color: C.text2 }}>{label}</label>
       {children}
     </div>
   );
 }
 
 function Input(props) { return <input style={inputStyle} {...props} />; }
-function Textarea(props) { return <textarea style={{ ...inputStyle, resize: "vertical", minHeight: 56 }} {...props} />; }
+function Textarea(props) { return <textarea style={{ ...inputStyle, resize: "vertical", minHeight: 64 }} {...props} />; }
 
 function EmptyRow({ cols, msg }) {
-  return <tr><td colSpan={cols} style={{ textAlign: "center", padding: "32px 20px", color: C.muted, fontSize: 13 }}>{msg || "Sin registros"}</td></tr>;
+  return <tr><td colSpan={cols} style={{ textAlign: "center", padding: "40px 20px", color: C.muted, fontSize: 13 }}>{msg || "Sin registros"}</td></tr>;
 }
 
 function Th({ children }) {
-  return <th style={{ padding: "9px 12px", textAlign: "left", fontSize: 11, fontWeight: 600, color: C.muted, background: "#F0F4F0", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap" }}>{children}</th>;
+  return <th style={{ padding: "10px 12px", textAlign: "left", fontSize: 12, fontWeight: 500, color: C.muted, background: C.head, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap" }}>{children}</th>;
 }
+const thOrden = { padding: "10px 12px", textAlign: "left", fontSize: 12, fontWeight: 600, color: C.text2, background: C.head, borderBottom: `1px solid ${C.border}`, cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" };
 
 function Td({ children, bold }) {
-  return <td style={{ padding: "9px 12px", fontSize: 12, color: C.text, borderBottom: "1px solid #E2E8E3", fontWeight: bold ? 600 : 400, verticalAlign: "middle" }}>{children}</td>;
+  // Fechas, montos y nombres cortos no se parten en dos renglones
+  const corto = typeof children === "string" && children.length <= 24;
+  return <td style={{ padding: "10px 12px", fontSize: 13, color: C.text, borderBottom: `1px solid ${C.borderSoft}`, fontWeight: bold ? 600 : 400, verticalAlign: "middle", whiteSpace: corto ? "nowrap" : undefined }}>{children}</td>;
 }
 
 function PagoModal({ open, onConfirm, onCancel }) {
@@ -260,20 +284,20 @@ function PagoModal({ open, onConfirm, onCancel }) {
   React.useEffect(() => { if (open) setFecha(new Date().toISOString().split("T")[0]); }, [open]);
   if (!open) return null;
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.35)" }}
+    <div style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(11,23,18,0.45)", backdropFilter: "blur(2px)" }}
       onClick={e => { if (e.target === e.currentTarget) onCancel(); }}>
-      <div style={{ background: "#fff", borderRadius: 16, padding: "28px 32px", width: 320, boxShadow: "0 8px 40px rgba(0,0,0,0.18)" }}>
-        <p style={{ fontWeight: 700, fontSize: 16, color: C.text, marginBottom: 6 }}>Registrar pago</p>
+      <div style={{ background: "#fff", borderRadius: 14, padding: "24px 24px 20px", width: 340, boxShadow: "0 24px 60px rgba(11,23,18,0.25)", border: `1px solid ${C.border}` }}>
+        <p style={{ fontWeight: 600, fontSize: 16, color: C.text, marginBottom: 4, letterSpacing: "-0.01em" }}>Registrar pago</p>
         <p style={{ fontSize: 13, color: C.muted, marginBottom: 18 }}>Selecciona la fecha en que se realizó el pago.</p>
         <input
           type="date"
           value={fecha}
           onChange={e => setFecha(e.target.value)}
-          style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1.5px solid #86EFAC", fontSize: 14, outline: "none", boxSizing: "border-box", accentColor: "#16A34A" }}
+          style={{ ...inputStyle, padding: "10px 12px", fontSize: 14, accentColor: C.green }}
         />
-        <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
-          <button onClick={onCancel} style={{ flex: 1, padding: "9px 0", borderRadius: 8, border: "1px solid #E2E8E3", background: "#F5F7F4", fontSize: 13, cursor: "pointer", color: C.muted, fontWeight: 500 }}>Cancelar</button>
-          <button onClick={() => fecha && onConfirm(fecha)} disabled={!fecha} style={{ flex: 1, padding: "9px 0", borderRadius: 8, border: "none", background: fecha ? "#16A34A" : "#A7F3D0", fontSize: 13, cursor: fecha ? "pointer" : "not-allowed", color: "#fff", fontWeight: 700 }}>Confirmar pago</button>
+        <div style={{ display: "flex", gap: 8, marginTop: 20 }}>
+          <button onClick={onCancel} style={{ ...btnSecundario, flex: 1, justifyContent: "center" }}>Cancelar</button>
+          <button onClick={() => fecha && onConfirm(fecha)} disabled={!fecha} style={{ ...btnPrimario, flex: 1, justifyContent: "center", opacity: fecha ? 1 : 0.5, cursor: fecha ? "pointer" : "not-allowed" }}>Confirmar pago</button>
         </div>
       </div>
     </div>
@@ -288,36 +312,36 @@ function RowActions({ onEdit, onDelete }) {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
+  const item = { display: "flex", alignItems: "center", gap: 8, width: "100%", padding: "8px 12px", textAlign: "left", background: "transparent", border: "none", fontSize: 13, cursor: "pointer", borderRadius: 6 };
   return (
-    <td style={{ padding: "6px 12px", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap" }}>
+    <td style={{ padding: "6px 12px", borderBottom: `1px solid ${C.borderSoft}`, whiteSpace: "nowrap" }}>
       <div ref={ref} style={{ position: "relative", display: "inline-block" }}>
-        <button onClick={() => setOpen(o => !o)} style={{
-          width: 30, height: 30, borderRadius: 8, border: "1px solid #E2E8E3",
-          background: "#FFFFFF", cursor: "pointer", fontSize: 16, color: C.muted,
-          display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700,
-        }}>⋯</button>
+        <button onClick={() => setOpen(o => !o)} title="Acciones" style={{
+          width: 30, height: 30, borderRadius: 7, border: `1px solid ${open ? "#D8DFDB" : "transparent"}`,
+          background: open ? "#F3F5F4" : "transparent", cursor: "pointer", color: C.muted,
+          display: "flex", alignItems: "center", justifyContent: "center",
+        }}
+        onMouseEnter={e => { e.currentTarget.style.background = "#F3F5F4"; }}
+        onMouseLeave={e => { if (!open) e.currentTarget.style.background = "transparent"; }}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12.5" cy="8" r="1.3"/></svg>
+        </button>
         {open && (
           <div style={{
-            position: "absolute", right: 0, top: 34, zIndex: 100,
-            background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 10,
-            boxShadow: "0 4px 16px rgba(0,0,0,0.12)", minWidth: 120, overflow: "hidden",
+            position: "absolute", right: 0, top: 34, zIndex: 100, padding: 4,
+            background: "#FFFFFF", border: `1px solid ${C.border}`, borderRadius: 10,
+            boxShadow: "0 12px 32px rgba(16,24,20,0.14)", minWidth: 150,
           }}>
-            <button onClick={() => { setOpen(false); onEdit(); }} style={{
-              display: "block", width: "100%", padding: "9px 14px", textAlign: "left",
-              background: "transparent", border: "none", fontSize: 13, cursor: "pointer", color: C.text,
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = "#F5F7F4"}
+            <button onClick={() => { setOpen(false); onEdit(); }} style={{ ...item, color: C.text }}
+            onMouseEnter={e => e.currentTarget.style.background = "#F3F5F4"}
             onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-              ✎ Editar
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M11 2.5l2.5 2.5L6 12.5 3 13l.5-3L11 2.5z" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round"/></svg>
+              Editar
             </button>
-            <button onClick={() => { setOpen(false); onDelete(); }} style={{
-              display: "block", width: "100%", padding: "9px 14px", textAlign: "left",
-              background: "transparent", border: "none", fontSize: 13, cursor: "pointer", color: "#C62828",
-              borderTop: "1px solid #F3F4F6",
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = "#FEF2F2"}
+            <button onClick={() => { setOpen(false); onDelete(); }} style={{ ...item, color: "#B42318" }}
+            onMouseEnter={e => e.currentTarget.style.background = "#FEF3F2"}
             onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-              ✕ Eliminar
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              Eliminar
             </button>
           </div>
         )}
@@ -328,10 +352,12 @@ function RowActions({ onEdit, onDelete }) {
 
 function FormPanel({ visible, title, isEdit, children }) {
   if (!visible) return null;
+  const acento = isEdit ? "#D97706" : C.green;
   return (
-    <div style={{ background: isEdit ? "#FFF8EC" : "#EFF3EF", border: `1px solid ${isEdit ? "#F5D89A" : "#E2E8E3"}`, borderRadius: 20, padding: 20, marginBottom: 16 }}>
-      <div style={{ fontSize: 12, fontWeight: 700, color: isEdit ? "#92610A" : C.muted, marginBottom: 14, paddingBottom: 10, borderBottom: `1px solid ${isEdit ? "#F5D89A" : "#E2E8E3"}`, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-        {isEdit ? "✎ " : ""}{title}
+    <div style={{ ...cardStyle, borderTop: `3px solid ${acento}`, padding: "18px 20px 20px", marginBottom: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 600, color: C.text, letterSpacing: "-0.01em", marginBottom: 16, paddingBottom: 12, borderBottom: `1px solid ${C.borderSoft}` }}>
+        {isEdit && <span style={{ fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 999, background: TONOS.aviso.bg, color: TONOS.aviso.color }}>Editando</span>}
+        {title}
       </div>
       {children}
     </div>
@@ -340,13 +366,12 @@ function FormPanel({ visible, title, isEdit, children }) {
 
 function BtnRow({ onCancel, onSave, isEdit, loading }) {
   return (
-    <div style={{ display: "flex", gap: 8, marginTop: 16, justifyContent: "flex-end" }}>
-      <button onClick={onCancel} disabled={loading}
-        style={{ padding: "8px 18px", borderRadius: 12, fontSize: 13, fontWeight: 500, cursor: "pointer", border: "1px solid #E2E8E3", background: "transparent", color: C.muted }}>
+    <div style={{ display: "flex", gap: 8, marginTop: 20, paddingTop: 16, borderTop: `1px solid ${C.borderSoft}`, justifyContent: "flex-end" }}>
+      <button onClick={onCancel} disabled={loading} style={btnSecundario}>
         Cancelar
       </button>
       <button onClick={onSave} disabled={loading}
-        style={{ padding: "8px 18px", borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: loading ? "not-allowed" : "pointer", border: "none", background: isEdit ? "#B45309" : C.green, color: "#fff", opacity: loading ? 0.7 : 1 }}>
+        style={{ ...btnPrimario, background: isEdit ? "#B45309" : C.green, cursor: loading ? "not-allowed" : "pointer", opacity: loading ? 0.7 : 1 }}>
         {loading ? "Guardando..." : isEdit ? "Guardar cambios" : "Guardar"}
       </button>
     </div>
@@ -355,19 +380,19 @@ function BtnRow({ onCancel, onSave, isEdit, loading }) {
 
 function AddBtn({ onClick, label }) {
   return (
-    <button onClick={onClick} style={{ marginBottom: 14, padding: "8px 18px", borderRadius: 12, background: C.green, color: "#fff", border: "none", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+    <button onClick={onClick} style={{ ...btnPrimario, marginBottom: 14 }}>
       {label}
     </button>
   );
 }
 
 function EmptyHint({ msg }) {
-  return <div style={{ padding: "10px 14px", borderRadius: 10, border: "1px dashed #E2E8E3", fontSize: 12, color: C.muted, background: "#FAFCFA" }}>{msg}</div>;
+  return <div style={{ padding: "10px 14px", borderRadius: 8, border: `1px dashed #D8DFDB`, fontSize: 12.5, color: C.muted, background: "#FAFBFA" }}>{msg}</div>;
 }
 
 function GreenBanner({ children }) {
   return (
-    <div style={{ gridColumn: "span 2", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "8px 12px", borderRadius: 10, background: C.greenSoft, fontSize: 12, color: C.greenStrong }}>
+    <div style={{ gridColumn: "span 2", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "9px 12px", borderRadius: 8, background: C.greenSoft, border: "1px solid #CFE6D6", fontSize: 12.5, color: C.greenStrong }}>
       {children}
     </div>
   );
@@ -377,8 +402,9 @@ function GreenBanner({ children }) {
 function ErrBanner({ msg }) {
   if (!msg) return null;
   return (
-    <div style={{ padding: "10px 14px", borderRadius: 10, background: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", fontSize: 12, marginBottom: 12 }}>
-      ⚠ {msg}
+    <div style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "10px 12px", borderRadius: 8, background: "#FEF3F2", border: "1px solid #FBD5D1", color: "#B42318", fontSize: 13, marginBottom: 12 }}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0, marginTop: 1 }}><circle cx="8" cy="8" r="6.3" stroke="currentColor" strokeWidth="1.4"/><path d="M8 4.8v3.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/><circle cx="8" cy="10.9" r=".85" fill="currentColor"/></svg>
+      <span>{msg}</span>
     </div>
   );
 }
@@ -386,22 +412,146 @@ function ErrBanner({ msg }) {
 // ─── LOADING SPINNER ──────────────────────────────────────────────────────
 function Loading() {
   return (
-    <tr><td colSpan={99} style={{ textAlign: "center", padding: "32px", color: C.muted, fontSize: 13 }}>
-      Cargando...
+    <tr><td colSpan={99} style={{ textAlign: "center", padding: "40px", color: C.muted, fontSize: 13 }}>
+      Cargando…
     </td></tr>
+  );
+}
+
+// ─── ÍCONOS DE ESTADO ─────────────────────────────────────────────────────
+// Círculo con signo para alertas y avisos: el color nunca va solo, siempre con su forma
+function IconoEstado({ nivel = "info", size = 18 }) {
+  const t = { critica: TONOS.critico, aviso: TONOS.aviso, info: TONOS.info, bien: TONOS.bien }[nivel] || TONOS.info;
+  const signo = nivel === "bien"
+    ? <path d="M5.2 8.2l1.9 1.9 3.8-4.1" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+    : nivel === "info"
+    ? <><circle cx="8" cy="5" r=".95" fill="#fff"/><path d="M8 7.3v4" stroke="#fff" strokeWidth="1.6" strokeLinecap="round"/></>
+    : <><path d="M8 4.4v4.2" stroke="#fff" strokeWidth="1.6" strokeLinecap="round"/><circle cx="8" cy="11.2" r=".95" fill="#fff"/></>;
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" style={{ flexShrink: 0, display: "block" }}>
+      <circle cx="8" cy="8" r="8" fill={t.dot} />
+      {signo}
+    </svg>
+  );
+}
+
+// Monto grande con los centavos más discretos: "$1,234,567" + ".89"
+function MontoGrande({ value }) {
+  const m = typeof value === "string" && value.match(/^(.*?)(\.\d{2})$/);
+  if (!m) return value;
+  return <>{m[1]}<span style={{ fontSize: "0.62em", color: C.faint, fontWeight: 500, marginLeft: 1 }}>{m[2]}</span></>;
+}
+
+// ─── GRÁFICAS: ejes, cuadrícula, leyenda y tooltip comunes ───────────────
+const EJE_Y = { tick: { fontSize: 11, fill: "#7A8680" }, tickLine: false, axisLine: false, width: 58 };
+const EJE_X = { tick: { fontSize: 11, fill: "#7A8680" }, tickLine: false, axisLine: { stroke: "#D5DBD7" }, tickMargin: 8 };
+const CUADRICULA = { stroke: "#EDF0EE", vertical: false };
+const cajaTooltip = { background: "#FFFFFF", border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", fontSize: 12.5, boxShadow: "0 12px 32px rgba(16,24,20,0.12)", minWidth: 220, lineHeight: 1.45, color: C.text };
+
+// Muestra de la serie: barra (cuadro), línea (trazo), punteada (proyección) o área (relleno tenue)
+function Muestra({ color, forma = "barra" }) {
+  if (forma === "linea") return <span style={{ width: 14, height: 2, borderRadius: 2, background: color, flexShrink: 0 }} />;
+  if (forma === "punteada") return <span style={{ width: 14, height: 0, borderTop: `2px dashed ${color}`, flexShrink: 0 }} />;
+  if (forma === "area") return <span style={{ width: 10, height: 10, borderRadius: 2, background: color, opacity: 0.25, boxShadow: `inset 0 2px 0 ${color}`, flexShrink: 0 }} />;
+  return <span style={{ width: 10, height: 10, borderRadius: 2, background: color, flexShrink: 0 }} />;
+}
+
+function Leyenda({ items }) {
+  return (
+    <div style={{ display: "flex", gap: "6px 16px", fontSize: 12.5, color: C.text2, flexWrap: "wrap", alignItems: "center" }}>
+      {items.map(it => (
+        <span key={it.label} style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}>
+          <Muestra color={it.color} forma={it.forma} />{it.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function FilaTooltip({ color, forma, label, valor, fuerte, colorValor }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
+      <span style={{ display: "flex", alignItems: "center", gap: 7, color: fuerte ? C.text : C.muted, fontWeight: fuerte ? 500 : 400 }}>
+        {color && <Muestra color={color} forma={forma} />}{label}
+      </span>
+      <span style={{ fontWeight: fuerte ? 600 : 500, color: colorValor || C.text, fontVariantNumeric: "tabular-nums" }}>{valor}</span>
+    </div>
+  );
+}
+
+// Tarjeta con título, subtítulo, algo a la derecha (leyenda, botones) y nota al pie
+function Tarjeta({ titulo, sub, derecha, children, pie, style, eyebrowTxt }) {
+  return (
+    <div style={{ ...cardStyle, padding: "18px 20px", marginBottom: 16, ...style }}>
+      {(titulo || derecha) && (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+          <div style={{ minWidth: 0 }}>
+            {eyebrowTxt && <div style={{ ...eyebrow, color: C.green, marginBottom: 4 }}>{eyebrowTxt}</div>}
+            <div style={{ fontSize: 15, fontWeight: 600, color: C.text, letterSpacing: "-0.01em" }}>{titulo}</div>
+            {sub && <div style={{ fontSize: 12.5, color: C.muted, marginTop: 3, lineHeight: 1.5 }}>{sub}</div>}
+          </div>
+          {derecha}
+        </div>
+      )}
+      {children}
+      {pie && <div style={{ fontSize: 12, color: C.muted, marginTop: 10, lineHeight: 1.5 }}>{pie}</div>}
+    </div>
+  );
+}
+
+// Fila de cifras de apoyo sobre una gráfica (promedios, mejor y peor mes...)
+function CifrasApoyo({ items }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 1, background: C.borderSoft, border: `1px solid ${C.borderSoft}`, borderRadius: 10, overflow: "hidden", marginBottom: 16 }}>
+      {items.map(it => (
+        <div key={it.label} style={{ background: "#FAFBFA", padding: "10px 12px", minWidth: 0 }}>
+          <div style={{ fontSize: 11.5, color: C.muted, marginBottom: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.label}</div>
+          <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-0.01em", color: it.color || C.text, whiteSpace: "nowrap" }}>{it.valor}</div>
+          {it.nota && <div style={{ fontSize: 11.5, color: C.muted, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.nota}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Barra delgada de proporción por estatus, con 2px de separación entre partes
+function BarraEstatus({ partes }) {
+  const total = partes.reduce((s, p) => s + p.n, 0);
+  if (!total) return null;
+  return (
+    <div style={{ display: "flex", gap: 2, height: 8, borderRadius: 4, overflow: "hidden", marginBottom: 14, background: "#F1F3F2" }}>
+      {partes.filter(p => p.n > 0).map(p => <div key={p.label} title={`${p.label}: ${p.n}`} style={{ width: `${(p.n / total) * 100}%`, background: p.color }} />)}
+    </div>
+  );
+}
+
+// Control segmentado (pestañas compactas)
+function Segmentos({ opciones, valor, onChange, chico }) {
+  return (
+    <div style={{ display: "inline-flex", gap: 2, padding: chico ? 2 : 3, borderRadius: chico ? 8 : 9, background: "#ECEFED", border: `1px solid ${C.border}` }}>
+      {opciones.map(([k, label]) => (
+        <button key={k} onClick={() => onChange(k)} style={{
+          padding: chico ? "3px 9px" : "6px 14px", borderRadius: chico ? 6 : 7, fontSize: chico ? 12 : 13, fontWeight: valor === k ? 600 : 500, cursor: "pointer", border: "none", whiteSpace: "nowrap",
+          background: valor === k ? "#FFFFFF" : "transparent", color: valor === k ? C.text : C.muted,
+          boxShadow: valor === k ? "0 1px 2px rgba(16,24,20,0.1), 0 0 0 1px rgba(16,24,20,0.04)" : "none",
+        }}>{label}</button>
+      ))}
+    </div>
   );
 }
 
 // ─── KPI CARD ─────────────────────────────────────────────────────────────
 function KpiCard({ label, value, sub, badge, badgeType }) {
-  const colors = { up: { bg: "#DDEEDC", color: "#0F5C2E" }, down: { bg: "#FCEBEB", color: "#791F1F" }, neu: { bg: "#ECF1EC", color: C.muted } };
-  const bc = colors[badgeType] || colors.neu;
+  const tonos = { up: TONOS.bien, down: TONOS.critico, neu: TONOS.neutro };
+  const bc = tonos[badgeType] || tonos.neu;
   return (
-    <div style={{ background: C.card, border: "1px solid #E2E8E3", borderRadius: 16, padding: "14px 14px 12px", boxShadow: "0 2px 10px rgba(18,32,25,0.05)", minWidth: 0 }}>
-      <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</div>
-      <div style={{ fontSize: "clamp(16px, 1.6vw, 24px)", fontWeight: 800, color: C.text, lineHeight: 1.1, marginBottom: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</div>
-      <div style={{ fontSize: 10, color: C.muted, marginBottom: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>
-      {badge && <span style={{ display: "inline-flex", alignItems: "center", padding: "2px 8px", borderRadius: 20, fontSize: 10, fontWeight: 600, background: bc.bg, color: bc.color, whiteSpace: "nowrap" }}>{badge}</span>}
+    <div style={{ background: C.card, padding: "16px 18px", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", boxShadow: `inset -1px 0 0 ${C.border}, inset 0 -1px 0 ${C.border}` }}>
+      <div style={{ fontSize: 12.5, fontWeight: 500, color: C.muted, marginBottom: 8, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{label}</div>
+      <div style={{ fontSize: "clamp(18px, 1.55vw, 23px)", fontWeight: 600, color: C.text, letterSpacing: "-0.02em", lineHeight: 1.15, marginBottom: 6, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}><MontoGrande value={value} /></div>
+      <div style={{ fontSize: 11.5, color: C.muted, lineHeight: 1.4, marginBottom: badge ? 10 : 0 }}>{sub}</div>
+      {badge && <span style={{ marginTop: "auto", display: "inline-flex", alignItems: "center", gap: 5, padding: "1px 7px", borderRadius: 999, fontSize: 11, fontWeight: 500, background: bc.bg, color: bc.color, whiteSpace: "nowrap" }}>
+        <span style={{ width: 5, height: 5, borderRadius: "50%", background: bc.dot }} />{badge}
+      </span>}
     </div>
   );
 }
@@ -486,9 +636,9 @@ function DateRangePicker({ desde, hasta, setDesde, setHasta }) {
         onClick={() => { setOpen(o => !o); setPhase(desde && !hasta ? 2 : 1); }}
         style={{
           display: "flex", alignItems: "center", gap: 6,
-          background: "#fff", border: `1.5px solid ${activo ? "#86EFAC" : "#E2E8E3"}`,
-          borderRadius: 10, padding: "5px 12px", cursor: "pointer", fontSize: 13,
-          color: activo ? C.text : C.muted, fontFamily: "inherit", fontWeight: activo ? 600 : 400,
+          background: activo ? C.greenSoft : "#fff", border: `1px solid ${activo ? "#B9DCC4" : "#D8DFDB"}`,
+          borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontSize: 13, boxShadow: "0 1px 0 rgba(16,24,20,0.03)",
+          color: activo ? C.greenStrong : C.text2, fontFamily: "inherit", fontWeight: 500,
         }}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="1" y="3" width="14" height="12" rx="2" stroke="currentColor" strokeWidth="1.4"/><path d="M5 1v4M11 1v4M1 7h14" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
@@ -498,7 +648,7 @@ function DateRangePicker({ desde, hasta, setDesde, setHasta }) {
         {activo && (
           <span
             onClick={e => { e.stopPropagation(); setDesde(""); setHasta(""); setPhase(1); setOpen(false); }}
-            style={{ marginLeft: 4, color: "#B91C1C", fontSize: 14, lineHeight: 1, cursor: "pointer" }}
+            style={{ marginLeft: 4, color: C.muted, fontSize: 11, lineHeight: 1, cursor: "pointer", width: 18, height: 18, borderRadius: 4, display: "inline-flex", alignItems: "center", justifyContent: "center", background: "rgba(17,26,21,0.06)" }}
             title="Limpiar"
           >✕</span>
         )}
@@ -507,13 +657,13 @@ function DateRangePicker({ desde, hasta, setDesde, setHasta }) {
       {open && (
         <div style={{
           position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 9999,
-          background: "#fff", borderRadius: 14, boxShadow: "0 8px 32px rgba(0,0,0,0.13)",
-          border: "1.5px solid #E2E8E3", padding: "16px 18px", minWidth: 280,
+          background: "#fff", borderRadius: 12, boxShadow: "0 16px 40px rgba(16,24,20,0.16)",
+          border: `1px solid ${C.border}`, padding: "14px 16px", minWidth: 288,
         }}>
           {/* Encabezado mes */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
             <button onClick={prevMonth} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 16, color: C.muted, padding: "2px 6px" }}>‹</button>
-            <span style={{ fontSize: 14, fontWeight: 700, color: C.text, textTransform: "capitalize" }}>
+            <span style={{ fontSize: 14, fontWeight: 600, color: C.text, textTransform: "capitalize" }}>
               {MESES[viewM]} {viewY}
             </span>
             <button onClick={nextMonth} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 16, color: C.muted, padding: "2px 6px" }}>›</button>
@@ -522,7 +672,7 @@ function DateRangePicker({ desde, hasta, setDesde, setHasta }) {
           {/* Días semana */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2, marginBottom: 4 }}>
             {DIAS.map(d => (
-              <div key={d} style={{ textAlign: "center", fontSize: 11, fontWeight: 700, color: C.muted, padding: "2px 0", textTransform: "uppercase" }}>{d}</div>
+              <div key={d} style={{ textAlign: "center", fontSize: 11, fontWeight: 600, color: C.muted, padding: "2px 0", textTransform: "uppercase" }}>{d}</div>
             ))}
           </div>
 
@@ -543,9 +693,9 @@ function DateRangePicker({ desde, hasta, setDesde, setHasta }) {
                   style={{
                     textAlign: "center", padding: "6px 2px", borderRadius: start || end ? 8 : range ? 0 : 8,
                     fontSize: 13, cursor: out ? "default" : "pointer",
-                    color: out ? "#C8D6C8" : (start || end) ? "#fff" : range ? "#1B5E20" : isToday ? "#2E7D32" : C.text,
-                    background: (start || end) ? "#2E7D32" : range ? "#DCFCE7" : "transparent",
-                    fontWeight: (start || end || isToday) ? 700 : 400,
+                    color: out ? "#C9D0CC" : (start || end) ? "#fff" : range ? C.greenStrong : isToday ? C.green : C.text,
+                    background: (start || end) ? C.green : range ? C.greenSoft : "transparent",
+                    fontWeight: (start || end || isToday) ? 600 : 400, fontVariantNumeric: "tabular-nums",
                     borderRadius: start ? "8px 0 0 8px" : end ? "0 8px 8px 0" : range ? 0 : 8,
                     userSelect: "none",
                   }}
@@ -630,18 +780,18 @@ function BulkCalendar({ onAddFechas }) {
   };
 
   return (
-    <div style={{ background: "#fff", borderRadius: 14, border: "1.5px solid #C8E6C9", padding: "14px 16px", userSelect: "none" }}>
+    <div style={{ background: "#fff", borderRadius: 10, border: `1px solid ${C.border}`, padding: "14px 16px", userSelect: "none" }}>
       {/* Encabezado mes */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
         <button onClick={prevMonth} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 18, color: C.muted, padding: "2px 8px", borderRadius: 8 }}>‹</button>
-        <span style={{ fontSize: 14, fontWeight: 700, color: C.text, textTransform: "capitalize" }}>
+        <span style={{ fontSize: 14, fontWeight: 600, color: C.text, textTransform: "capitalize" }}>
           {MESES[viewM]} {viewY}
         </span>
         <button onClick={nextMonth} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 18, color: C.muted, padding: "2px 8px", borderRadius: 8 }}>›</button>
       </div>
       {/* Días semana */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2, marginBottom: 4 }}>
-        {DIAS.map(d => <div key={d} style={{ textAlign: "center", fontSize: 10, fontWeight: 700, color: C.muted, padding: "2px 0" }}>{d}</div>)}
+        {DIAS.map(d => <div key={d} style={{ textAlign: "center", fontSize: 10, fontWeight: 600, color: C.muted, padding: "2px 0" }}>{d}</div>)}
       </div>
       {/* Celdas */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 2 }}>
@@ -659,9 +809,9 @@ function BulkCalendar({ onAddFechas }) {
               style={{
                 textAlign: "center", padding: "7px 2px", fontSize: 13,
                 cursor: out ? "default" : "pointer",
-                color: out ? "#D1D5DB" : (start || end) ? "#fff" : range ? "#1B5E20" : isToday ? "#2E7D32" : C.text,
-                background: (start || end) ? "#2E7D32" : range ? "#DCFCE7" : "transparent",
-                fontWeight: (start || end || isToday) ? 700 : 400,
+                color: out ? "#C9D0CC" : (start || end) ? "#fff" : range ? C.greenStrong : isToday ? C.green : C.text,
+                background: (start || end) ? C.green : range ? C.greenSoft : "transparent",
+                fontWeight: (start || end || isToday) ? 600 : 400, fontVariantNumeric: "tabular-nums",
                 borderRadius: start ? "8px 0 0 8px" : end ? "0 8px 8px 0" : range ? 0 : 8,
               }}
             >{date.getDate()}</div>
@@ -725,23 +875,23 @@ const NAV_LABELS = {
 function NavItem({ id, active, onClick, badge, badgeColor }) {
   return (
     <button onClick={onClick} style={{
+      position: "relative",
       display: "flex", alignItems: "center", gap: 10,
-      width: "100%", padding: "9px 16px",
-      background: active ? "#173428" : "transparent",
-      border: "none",
-      borderLeft: active ? "3px solid #74B72E" : "3px solid transparent",
-      color: active ? "#fff" : "rgba(255,255,255,0.6)",
-      fontSize: 13.5, fontWeight: active ? 600 : 400,
+      width: "calc(100% - 16px)", margin: "1px 8px", padding: "8px 10px",
+      background: active ? C.sidebarActive : "transparent",
+      border: "none", borderRadius: 7,
+      color: active ? "#fff" : "rgba(255,255,255,0.62)",
+      fontSize: 13.5, fontWeight: active ? 500 : 400, letterSpacing: "-0.005em",
       cursor: "pointer", textAlign: "left",
       transition: "background 0.12s, color 0.12s",
-      borderRadius: active ? "0 8px 8px 0" : 0,
     }}
-    onMouseEnter={e => { if (!active) { e.currentTarget.style.background = "rgba(255,255,255,0.05)"; e.currentTarget.style.color = "#fff"; }}}
-    onMouseLeave={e => { if (!active) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(255,255,255,0.6)"; }}}
+    onMouseEnter={e => { if (!active) { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.color = "#fff"; }}}
+    onMouseLeave={e => { if (!active) { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(255,255,255,0.62)"; }}}
     >
-      <span style={{ flexShrink: 0, opacity: active ? 1 : 0.7 }}>{NAV_ICONS[id]}</span>
+      {active && <span style={{ position: "absolute", left: -8, top: 8, bottom: 8, width: 3, borderRadius: "0 3px 3px 0", background: C.lime }} />}
+      <span style={{ flexShrink: 0, display: "flex", opacity: active ? 1 : 0.75, color: active ? "#A8D77A" : "currentColor" }}>{NAV_ICONS[id]}</span>
       <span>{NAV_LABELS[id]}</span>
-      {badge > 0 && <span style={{ marginLeft: "auto", minWidth: 20, padding: "1px 7px", borderRadius: 10, background: badgeColor || "#B45309", color: "#fff", fontSize: 11, fontWeight: 700, textAlign: "center" }}>{badge}</span>}
+      {badge > 0 && <span style={{ marginLeft: "auto", minWidth: 20, padding: "0 6px", lineHeight: "18px", borderRadius: 999, background: badgeColor || "#B45309", color: "#fff", fontSize: 11, fontWeight: 600, textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{badge}</span>}
     </button>
   );
 }
@@ -770,15 +920,19 @@ const MOD_META = {
 function FilterBar({ filters, setFilters, options }) {
   // options: array of { key, label, type: "select"|"text", choices: [] }
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14, padding: "10px 14px", background: "#EFF3EF", borderRadius: 12, border: "1px solid #E2E8E3" }}>
+    <div style={{ ...cardStyle, display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: 12, marginBottom: 14, padding: "12px 14px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, alignSelf: "center", color: C.muted, fontSize: 12.5, fontWeight: 500, paddingRight: 4 }}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
+        Filtros
+      </div>
       {options.map(opt => (
-        <div key={opt.key} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-          <label style={{ fontSize: 10, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>{opt.label}</label>
+        <div key={opt.key} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <label style={{ fontSize: 12, fontWeight: 500, color: C.muted }}>{opt.label}</label>
           {opt.type === "select" ? (
             <select
               value={filters[opt.key] || ""}
               onChange={e => setFilters(f => ({ ...f, [opt.key]: e.target.value }))}
-              style={{ ...selectStyle, width: "auto", minWidth: 130, fontSize: 12, padding: "5px 28px 5px 9px" }}
+              style={{ ...selectStyle, width: "auto", minWidth: 140, fontSize: 13, padding: "6px 30px 6px 10px", color: filters[opt.key] ? C.text : C.muted }}
             >
               <option value="">Todos</option>
               {opt.choices.map(ch => <option key={ch} value={ch}>{ch}</option>)}
@@ -789,7 +943,7 @@ function FilterBar({ filters, setFilters, options }) {
               value={filters[opt.key] || ""}
               onChange={e => setFilters(f => ({ ...f, [opt.key]: e.target.value }))}
               placeholder={`Buscar ${opt.label.toLowerCase()}...`}
-              style={{ ...inputStyle, width: "auto", minWidth: 160, fontSize: 12, padding: "5px 9px" }}
+              style={{ ...inputStyle, width: "auto", minWidth: 180, fontSize: 13, padding: "6px 10px" }}
             />
           )}
         </div>
@@ -798,7 +952,7 @@ function FilterBar({ filters, setFilters, options }) {
         <div style={{ display: "flex", alignItems: "flex-end" }}>
           <button
             onClick={() => setFilters({})}
-            style={{ padding: "5px 12px", borderRadius: 8, fontSize: 11, fontWeight: 500, cursor: "pointer", border: "1px solid #E2E8E3", background: "#fff", color: C.muted }}
+            style={{ ...btnSecundario, padding: "6px 12px", fontSize: 12.5 }}
           >
             Limpiar filtros
           </button>
@@ -938,7 +1092,7 @@ function ModUnidades({ data, reload }) {
 
       {!open && <AddBtn onClick={openNew} label="+ Nueva unidad" />}
 
-      <div style={{ overflowX: "auto" }}>
+      <div style={tablaWrap}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
@@ -1106,7 +1260,7 @@ function ModOperadores({ data, reload, unidades }) {
 
       {!open && <AddBtn onClick={openNew} label="+ Nuevo operador" />}
 
-      <div style={{ overflowX: "auto" }}>
+      <div style={tablaWrap}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr><Th>Nombre</Th><Th>Teléfono</Th><Th>Tipo</Th><Th>Unidad</Th><Th>Cuenta bancaria</Th><Th>Estatus</Th><Th>Acciones</Th></tr>
@@ -1372,7 +1526,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes, 
                     </div>
                     <button
                       onClick={() => setForm(f => ({ ...f, unidad_id: "" }))}
-                      style={{ fontSize: 11, color: C.muted, background: "transparent", border: "1px solid #E2E8E3", borderRadius: 8, padding: "6px 10px", cursor: "pointer" }}
+                      style={{ fontSize: 11, color: C.muted, background: "transparent", border: "1px solid #E3E8E5", borderRadius: 8, padding: "6px 10px", cursor: "pointer" }}
                     >
                       Cambiar
                     </button>
@@ -1423,7 +1577,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes, 
                     { key: "isr_pct", label: "ISR %", sign: "−" },
                   ].map(({ key, label, sign }) => (
                     <div key={key} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                      <span style={{ color: sign === "+" ? "#2E7D32" : "#B45309", fontWeight: 700, fontSize: 10 }}>{sign}</span>
+                      <span style={{ color: sign === "+" ? "#1D6F42" : "#B45309", fontWeight: 600, fontSize: 10 }}>{sign}</span>
                       <span style={{ color: C.muted, fontSize: 10 }}>{label}</span>
                       <input type="number" value={form[key]} step="0.01" min="0" max="100"
                         onChange={e => {
@@ -1443,10 +1597,10 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes, 
                   return (
                     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", color: C.muted }}>
                       <span>{fmt(base)}</span>
-                      <span style={{ color: "#2E7D32" }}>+IVA {fmt(iva)}</span>
+                      <span style={{ color: "#1D6F42" }}>+IVA {fmt(iva)}</span>
                       <span style={{ color: "#B45309" }}>−Ret {fmt(ret)}</span>
                       <span style={{ color: "#B45309" }}>−ISR {fmt(isr)}</span>
-                      <span style={{ fontWeight: 700, color: C.text }}>= {fmt(base + iva - ret - isr)}</span>
+                      <span style={{ fontWeight: 600, color: C.text }}>= {fmt(base + iva - ret - isr)}</span>
                     </div>
                   );
                 })()}
@@ -1486,7 +1640,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes, 
                     <div style={{ flex: 1, padding: "8px 12px", borderRadius: 10, background: C.greenSoft, border: "1px solid #B7D9B7", fontSize: 13, fontWeight: 600, color: C.greenStrong }}>
                       {form.unidad_id} — asignada al operador
                     </div>
-                    <button onClick={() => setForm(f => ({ ...f, unidad_id: "" }))} style={{ fontSize: 11, color: C.muted, background: "transparent", border: "1px solid #E2E8E3", borderRadius: 8, padding: "6px 10px", cursor: "pointer" }}>
+                    <button onClick={() => setForm(f => ({ ...f, unidad_id: "" }))} style={{ fontSize: 11, color: C.muted, background: "transparent", border: "1px solid #E3E8E5", borderRadius: 8, padding: "6px 10px", cursor: "pointer" }}>
                       Cambiar
                     </button>
                   </div>
@@ -1517,7 +1671,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes, 
 
         {/* Selector de fechas — calendario inline */}
         <div style={{ marginTop: 14 }}>
-          <div style={{ fontSize: 12, fontWeight: 700, color: C.greenStrong, marginBottom: 8 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: C.greenStrong, marginBottom: 8 }}>
             Fechas a replicar{bulkFechas.length > 0 ? ` · ${bulkFechas.length} seleccionada${bulkFechas.length !== 1 ? "s" : ""}` : ""}
           </div>
           <BulkCalendar onAddFechas={onBulkCalendarAdd} />
@@ -1538,7 +1692,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes, 
         </div>
 
         <div style={{ display: "flex", gap: 8, marginTop: 14, justifyContent: "flex-end" }}>
-          <button onClick={cancelBulk} style={{ padding: "9px 20px", borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", border: "1.5px solid #E2E8E3", background: "#fff", color: C.muted }}>
+          <button onClick={cancelBulk} style={{ padding: "9px 20px", borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: "pointer", border: "1.5px solid #E3E8E5", background: "#fff", color: C.muted }}>
             Cancelar
           </button>
           <button onClick={saveBulk} disabled={loading} style={{ padding: "9px 20px", borderRadius: 12, fontSize: 13, fontWeight: 600, cursor: loading ? "not-allowed" : "pointer", border: "none", background: bulkFechas.length > 0 ? C.green : "#B0BEC5", color: "#fff", opacity: loading ? 0.7 : 1 }}>
@@ -1570,10 +1724,10 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes, 
         </div>
       )}
 
-      <div style={{ overflowX: "auto" }}>
+      <div style={tablaWrap}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
-            <tr><Th>ID Ruta</Th><th onClick={() => setFechaSort(s => s === "asc" ? "desc" : "asc")} style={{ padding: "10px 12px", textAlign: "left", fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "2px solid #E2E8E3", cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}>Fecha {fechaSort === "asc" ? "↑" : "↓"}</th><Th>Cliente</Th><Th>Operador</Th><Th>Unidad</Th><Th>Flete s/IVA</Th><Th>Flete c/IVA</Th><Th>Acciones</Th></tr>
+            <tr><Th>ID Ruta</Th><th onClick={() => setFechaSort(s => s === "asc" ? "desc" : "asc")} style={thOrden}>Fecha {fechaSort === "asc" ? "↑" : "↓"}</th><Th>Cliente</Th><Th>Operador</Th><Th>Unidad</Th><Th>Flete s/IVA</Th><Th>Flete c/IVA</Th><Th>Acciones</Th></tr>
           </thead>
           <tbody>
             {data === null ? <Loading /> :
@@ -1610,7 +1764,7 @@ function ModRutas({ data, reload, desde, hasta, operadores, unidades, clientes, 
         }, {});
         return (
           <div style={{ marginTop: 20 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 10, paddingBottom: 6, borderBottom: `1px solid ${C.border}` }}>
+            <div style={{ fontSize: 11, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 10, paddingBottom: 6, borderBottom: `1px solid ${C.border}` }}>
               Resumen por tipo de unidad · {desde || "inicio"} → {hasta || "hoy"}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 10, marginBottom: 12 }}>
@@ -1841,11 +1995,11 @@ function ModGastos({ data, reload, desde, hasta, rutas, operadores, foco, onQuit
 
       {!open && <AddBtn onClick={openNew} label="+ Nuevo gasto" />}
 
-      <div style={{ overflowX: "auto" }}>
+      <div style={tablaWrap}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
-              <th onClick={() => setFechaSort(s => s === "asc" ? "desc" : "asc")} style={{ padding: "10px 12px", textAlign: "left", fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "2px solid #E2E8E3", cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}>Fecha {fechaSort === "asc" ? "↑" : "↓"}</th>
+              <th onClick={() => setFechaSort(s => s === "asc" ? "desc" : "asc")} style={thOrden}>Fecha {fechaSort === "asc" ? "↑" : "↓"}</th>
               <Th>Concepto</Th><Th>Monto</Th>
               <Th>Tipo</Th><Th>Estatus</Th><Th>Operador</Th><Th>Viaje</Th><Th>Acciones</Th>
             </tr>
@@ -1928,8 +2082,8 @@ function ModPrestamos({ data, reload }) {
       </div>
 
       {open && (
-        <div style={{ background: "#F0FAF0", border: "1px solid #DDEEDC", borderRadius: 14, padding: 20, marginBottom: 20 }}>
-          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 14, color: C.text }}>
+        <div style={{ background: "#F0FAF0", border: "1px solid #E6F2EA", borderRadius: 14, padding: 20, marginBottom: 20 }}>
+          <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 14, color: C.text }}>
             {editRow ? "Editar préstamo" : "Nuevo préstamo"}
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginBottom: 12 }}>
@@ -1971,19 +2125,19 @@ function ModPrestamos({ data, reload }) {
             <button onClick={save} disabled={loading} style={{ background: C.greenStrong, color: "#fff", border: "none", borderRadius: 8, padding: "8px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
               {loading ? "Guardando…" : "Guardar"}
             </button>
-            <button onClick={() => setOpen(false)} style={{ background: "#fff", border: "1px solid #E2E8E3", borderRadius: 8, padding: "8px 16px", fontSize: 13, cursor: "pointer", color: C.muted }}>
+            <button onClick={() => setOpen(false)} style={{ background: "#fff", border: "1px solid #E3E8E5", borderRadius: 8, padding: "8px 16px", fontSize: 13, cursor: "pointer", color: C.muted }}>
               Cancelar
             </button>
           </div>
         </div>
       )}
 
-      <div style={{ overflowX: "auto" }}>
+      <div style={tablaWrap}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
           <thead>
-            <tr style={{ background: "#EFF3EF" }}>
+            <tr style={{ background: "#F7F9F8" }}>
               {["Concepto", "Recibido", "Fecha recepción", "A pagar", "Fecha pago", "Estatus", "Notas", ""].map(h => (
-                <th key={h} style={{ padding: "8px 12px", textAlign: "left", fontSize: 11, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", whiteSpace: "nowrap" }}>{h}</th>
+                <th key={h} style={{ padding: "10px 12px", textAlign: "left", fontSize: 12, fontWeight: 500, color: C.muted, background: C.head, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap" }}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -1991,17 +2145,17 @@ function ModPrestamos({ data, reload }) {
             {rows.length === 0 ? (
               <tr><td colSpan={8} style={{ padding: 24, textAlign: "center", color: C.muted, fontSize: 13 }}>Sin registros</td></tr>
             ) : rows.map(r => (
-              <tr key={r.id} style={{ borderBottom: "1px solid #F0F2F0" }}>
+              <tr key={r.id} style={{ borderBottom: "1px solid #EEF1EF" }}>
                 <td style={{ padding: "9px 12px", fontWeight: 600 }}>{r.concepto || "—"}</td>
-                <td style={{ padding: "9px 12px", color: "#2E7D32", fontWeight: 700 }}>{r.monto_recibido != null ? fmt(r.monto_recibido) : "—"}</td>
+                <td style={{ padding: "9px 12px", color: "#1D6F42", fontWeight: 600 }}>{r.monto_recibido != null ? fmt(r.monto_recibido) : "—"}</td>
                 <td style={{ padding: "9px 12px", color: C.muted, fontSize: 12 }}>{r.fecha_recepcion || "—"}</td>
-                <td style={{ padding: "9px 12px", color: "#C62828", fontWeight: 700 }}>{r.monto_pago != null ? fmt(r.monto_pago) : "—"}</td>
+                <td style={{ padding: "9px 12px", color: "#C62828", fontWeight: 600 }}>{r.monto_pago != null ? fmt(r.monto_pago) : "—"}</td>
                 <td style={{ padding: "9px 12px", color: C.muted, fontSize: 12 }}>{r.fecha_pago || "—"}</td>
                 <td style={{ padding: "9px 12px" }}><Chip label={r.estatus} /></td>
                 <td style={{ padding: "9px 12px", color: C.muted, fontSize: 12, maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.notas || "—"}</td>
                 <td style={{ padding: "9px 12px" }}>
                   <div style={{ display: "flex", gap: 6 }}>
-                    <button onClick={() => openEdit(r)} style={{ fontSize: 11, padding: "3px 10px", borderRadius: 6, border: "1px solid #E2E8E3", background: "#fff", cursor: "pointer", color: C.text }}>Editar</button>
+                    <button onClick={() => openEdit(r)} style={{ fontSize: 11, padding: "3px 10px", borderRadius: 6, border: "1px solid #E3E8E5", background: "#fff", cursor: "pointer", color: C.text }}>Editar</button>
                     <button onClick={() => del(r)} style={{ fontSize: 11, padding: "3px 10px", borderRadius: 6, border: "1px solid #FECACA", background: "#FEF2F2", cursor: "pointer", color: "#C62828" }}>Eliminar</button>
                   </div>
                 </td>
@@ -2140,12 +2294,12 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
         <ErrBanner msg={err} />
         {/* Tipo toggle */}
         <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 14 }}>
-          <span style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>Tipo:</span>
+          <span style={{ fontSize: 12, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>Tipo:</span>
           {["Factura", "NC"].map(t => (
             <button key={t} onClick={() => set("tipo", t)} style={{
-              padding: "5px 16px", borderRadius: 20, fontSize: 12, fontWeight: 700, cursor: "pointer",
-              border: form.tipo === t ? "none" : "1.5px solid #E2E8E3",
-              background: form.tipo === t ? (t === "Factura" ? "#2E7D32" : "#B45309") : "#F5F7F4",
+              padding: "5px 16px", borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: "pointer",
+              border: form.tipo === t ? "none" : "1.5px solid #E3E8E5",
+              background: form.tipo === t ? (t === "Factura" ? "#1D6F42" : "#B45309") : "#F3F5F4",
               color: form.tipo === t ? "#fff" : C.muted,
               transition: "all 0.15s",
             }}>{t === "NC" ? "NC — Nota de Crédito" : "Factura"}</button>
@@ -2159,7 +2313,7 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
         {/* Ligado a factura — solo para NC */}
         {form.tipo === "NC" && (
           <div style={{ marginBottom: 14, padding: "12px 14px", background: "#FFF7ED", border: "1.5px solid #FCD34D", borderRadius: 12 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#92400E", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 8 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, color: "#92400E", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 8 }}>
               Factura relacionada
             </div>
             <select
@@ -2167,7 +2321,7 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
               onChange={e => set("factura_ref", e.target.value)}
               style={{
                 width: "100%", padding: "8px 12px", borderRadius: 10, fontSize: 13,
-                border: `1.5px solid ${form.factura_ref ? "#F59E0B" : "#E2E8E3"}`,
+                border: `1.5px solid ${form.factura_ref ? "#F59E0B" : "#E3E8E5"}`,
                 background: "#fff", color: form.factura_ref ? C.text : C.muted,
                 fontFamily: "inherit", outline: "none", cursor: "pointer",
               }}
@@ -2229,8 +2383,8 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {/* PDF */}
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, width: 32 }}>PDF</span>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 10, cursor: "pointer", background: pdfFile ? "#DCFCE7" : "#F5F7F4", border: `1.5px solid ${pdfFile ? "#86EFAC" : "#E2E8E3"}`, fontSize: 13, fontWeight: 600, color: pdfFile ? "#15803D" : C.text }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: C.muted, width: 32 }}>PDF</span>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 10, cursor: "pointer", background: pdfFile ? "#DCFCE7" : "#F3F5F4", border: `1.5px solid ${pdfFile ? "#86EFAC" : "#E3E8E5"}`, fontSize: 13, fontWeight: 600, color: pdfFile ? "#15803D" : C.text }}>
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 1v9M5 4l3-3 3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/><path d="M2 11v1a2 2 0 002 2h8a2 2 0 002-2v-1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
                   Cargar archivos
                   <input type="file" accept="application/pdf" onChange={e => setPdfFile(e.target.files[0] || null)} style={{ display: "none" }} />
@@ -2246,8 +2400,8 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
               </div>
               {/* XML */}
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, width: 32 }}>XML</span>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 10, cursor: "pointer", background: xmlFile ? "#DCFCE7" : "#F5F7F4", border: `1.5px solid ${xmlFile ? "#86EFAC" : "#E2E8E3"}`, fontSize: 13, fontWeight: 600, color: xmlFile ? "#15803D" : C.text }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: C.muted, width: 32 }}>XML</span>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 10, cursor: "pointer", background: xmlFile ? "#DCFCE7" : "#F3F5F4", border: `1.5px solid ${xmlFile ? "#86EFAC" : "#E3E8E5"}`, fontSize: 13, fontWeight: 600, color: xmlFile ? "#15803D" : C.text }}>
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 1v9M5 4l3-3 3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/><path d="M2 11v1a2 2 0 002 2h8a2 2 0 002-2v-1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
                   Cargar archivos
                   <input type="file" accept=".xml,text/xml,application/xml" onChange={e => setXmlFile(e.target.files[0] || null)} style={{ display: "none" }} />
@@ -2265,7 +2419,7 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
             </div>
           </Field>
           {/* Pagado checkbox */}
-          <div style={{ gridColumn: "span 2", display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: form.estatus === "Pagado" ? "#DCFCE7" : "#F9FAFB", borderRadius: 10, border: `1px solid ${form.estatus === "Pagado" ? "#86EFAC" : "#E2E8E3"}` }}>
+          <div style={{ gridColumn: "span 2", display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", background: form.estatus === "Pagado" ? "#DCFCE7" : "#F9FAFB", borderRadius: 10, border: `1px solid ${form.estatus === "Pagado" ? "#86EFAC" : "#E3E8E5"}` }}>
             <input
               type="checkbox"
               id="chk-pagado"
@@ -2295,16 +2449,16 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
             const esParcial = cobrado != null && diff > 0.01;
             const esCompleto = cobrado == null || Math.abs(diff) < 0.01;
             return (
-              <div style={{ gridColumn: "span 2", padding: "12px 14px", background: esParcial ? "#FFF7ED" : "#F9FAFB", borderRadius: 10, border: `1.5px solid ${esParcial ? "#FCD34D" : "#E2E8E3"}` }}>
+              <div style={{ gridColumn: "span 2", padding: "12px 14px", background: esParcial ? "#FFF7ED" : "#F9FAFB", borderRadius: 10, border: `1.5px solid ${esParcial ? "#FCD34D" : "#E3E8E5"}` }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: esParcial ? "#92400E" : C.text, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: esParcial ? "#92400E" : C.text, textTransform: "uppercase", letterSpacing: "0.04em" }}>
                     Monto cobrado real
                   </span>
                   {esParcial && (
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: "#F59E0B", color: "#FFFFFF" }}>PAGO PARCIAL</span>
+                    <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 10, background: "#F59E0B", color: "#FFFFFF" }}>PAGO PARCIAL</span>
                   )}
                   {esCompleto && form.estatus === "Pagado" && (
-                    <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: "#16A34A", color: "#FFFFFF" }}>COMPLETO</span>
+                    <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 10, background: "#16A34A", color: "#FFFFFF" }}>COMPLETO</span>
                   )}
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, alignItems: "end" }}>
@@ -2314,11 +2468,11 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
                   </div>
                   <div>
                     <div style={{ fontSize: 10, color: C.muted, marginBottom: 4 }}>Total facturado (con IVA)</div>
-                    <div style={{ padding: "8px 12px", background: "#F5F7F4", borderRadius: 8, fontSize: 13, fontWeight: 700, color: C.text }}>{fmt(total)}</div>
+                    <div style={{ padding: "8px 12px", background: "#F3F5F4", borderRadius: 8, fontSize: 13, fontWeight: 600, color: C.text }}>{fmt(total)}</div>
                   </div>
                   <div>
                     <div style={{ fontSize: 10, color: C.muted, marginBottom: 4 }}>{esParcial ? "Falta por cobrar" : "Diferencia"}</div>
-                    <div style={{ padding: "8px 12px", background: esParcial ? "#FEF3C7" : "#F5F7F4", borderRadius: 8, fontSize: 13, fontWeight: 700, color: esParcial ? "#B45309" : C.muted }}>
+                    <div style={{ padding: "8px 12px", background: esParcial ? "#FEF3C7" : "#F3F5F4", borderRadius: 8, fontSize: 13, fontWeight: 600, color: esParcial ? "#B45309" : C.muted }}>
                       {esParcial ? fmt(diff) : "—"}
                     </div>
                   </div>
@@ -2337,9 +2491,9 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
 
       <PagoModal open={pagoModal.open} onConfirm={pagoModal.onConfirm} onCancel={closePagoModal} />
 
-      <div style={{ overflowX: "auto" }}>
+      <div style={tablaWrap}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><Th>Pagado</Th><Th>Tipo</Th><Th>Factura / NC</Th><Th>Período</Th><Th>NAR</Th><Th>Sin IVA</Th><Th>Con IVA</Th><th onClick={() => setFechaSort(s => s === "asc" ? "desc" : "asc")} style={{ padding: "10px 12px", textAlign: "left", fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: "2px solid #E2E8E3", cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}>F. Carga {fechaSort === "asc" ? "↑" : "↓"}</th><Th>F. Pago</Th><Th>Estatus</Th><Th>PDF</Th><Th>Acciones</Th></tr></thead>
+          <thead><tr><Th>Pagado</Th><Th>Tipo</Th><Th>Factura / NC</Th><Th>Período</Th><Th>NAR</Th><Th>Sin IVA</Th><Th>Con IVA</Th><th onClick={() => setFechaSort(s => s === "asc" ? "desc" : "asc")} style={thOrden}>F. Carga {fechaSort === "asc" ? "↑" : "↓"}</th><Th>F. Pago</Th><Th>Estatus</Th><Th>PDF</Th><Th>Acciones</Th></tr></thead>
           <tbody>
             {data === null ? <Loading /> :
              rows.length === 0 ? <EmptyRow cols={12} msg="Sin facturas en este período" /> :
@@ -2347,7 +2501,7 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
                <tr key={r.id} style={{ background: r.estatus === "Pagado" ? "#F0FDF4" : "#FFFFFF" }}
                  onMouseEnter={e => e.currentTarget.style.background = r.estatus === "Pagado" ? "#DCFCE7" : "#FAFCFA"}
                  onMouseLeave={e => e.currentTarget.style.background = r.estatus === "Pagado" ? "#F0FDF4" : "#FFFFFF"}>
-                 <td style={{ padding: "8px 12px", borderBottom: "1px solid #E2E8E3", textAlign: "center" }}>
+                 <td style={{ padding: "8px 12px", borderBottom: `1px solid ${C.borderSoft}`, textAlign: "center" }}>
                    <input type="checkbox" checked={r.estatus === "Pagado"} onChange={async e => {
                      if (e.target.checked) {
                        openPagoModal(async fecha => {
@@ -2361,12 +2515,12 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
                      }
                    }} style={{ width: 16, height: 16, cursor: "pointer", accentColor: "#16A34A" }} />
                  </td>
-                 <td style={{ padding: "8px 12px", borderBottom: "1px solid #E2E8E3" }}>
+                 <td style={{ padding: "10px 12px", borderBottom: `1px solid ${C.borderSoft}` }}>
                    {r.tipo === "NC"
-                     ? <span style={{ display: "inline-block", padding: "2px 9px", borderRadius: 20, fontSize: 11, fontWeight: 700, background: "#FEF3C7", color: "#92400E", border: "1px solid #FCD34D" }}>NC</span>
-                     : <span style={{ display: "inline-block", padding: "2px 9px", borderRadius: 20, fontSize: 11, fontWeight: 700, background: "#DCFCE7", color: "#15803D", border: "1px solid #86EFAC" }}>FAC</span>}
+                     ? <span style={{ display: "inline-block", padding: "1px 8px", borderRadius: 6, fontSize: 11, fontWeight: 600, letterSpacing: "0.03em", background: TONOS.aviso.bg, color: TONOS.aviso.color }}>NC</span>
+                     : <span style={{ display: "inline-block", padding: "1px 8px", borderRadius: 6, fontSize: 11, fontWeight: 600, letterSpacing: "0.03em", background: TONOS.neutro.bg, color: C.text2 }}>FAC</span>}
                  </td>
-                 <td style={{ padding: "8px 12px", borderBottom: "1px solid #E2E8E3", fontWeight: 600, fontSize: 13 }}>
+                 <td style={{ padding: "10px 12px", borderBottom: `1px solid ${C.borderSoft}`, fontWeight: 500, fontSize: 12, fontFamily: MONO, color: C.text2, maxWidth: 220, wordBreak: "break-all" }}>
                    {r.factura}
                    {r.tipo === "NC" && r.factura_ref && (
                      <div style={{ fontSize: 10, fontWeight: 500, color: "#92400E", marginTop: 2 }}>
@@ -2379,9 +2533,9 @@ function ModIngresos({ data, reload, desde, hasta, foco, onQuitarFoco }) {
                  <Td>{fmt(r.siniva)}</Td>
                  <Td>{fmt(r.coniva)}</Td>
                  <Td>{r.fcarga || "—"}</Td>
-                 <Td>{r.fecha_pago ? <span style={{ color: "#16A34A", fontWeight: 600 }}>{r.fecha_pago}</span> : <span style={{ color: C.muted }}>—</span>}</Td>
+                 <Td>{r.fecha_pago ? <span style={{ color: C.green, fontWeight: 500, whiteSpace: "nowrap" }}>{r.fecha_pago}</span> : <span style={{ color: C.faint }}>—</span>}</Td>
                  <Td><Chip label={r.estatus || "Pendiente"} /></Td>
-                 <td style={{ padding: "8px 12px", borderBottom: "1px solid #E2E8E3", textAlign: "center" }}>
+                 <td style={{ padding: "8px 12px", borderBottom: `1px solid ${C.borderSoft}`, textAlign: "center" }}>
                    <div style={{ display: "flex", gap: 6, justifyContent: "center" }}>
                      {r.pdf_url
                        ? <a href={r.pdf_url} target="_blank" rel="noreferrer" title="Ver PDF" style={{ fontSize: 11, fontWeight: 600, color: "#DC2626", textDecoration: "none", padding: "2px 7px", background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 6 }}>PDF</a>
@@ -2530,7 +2684,7 @@ function ModClientes({ data, reload }) {
         { key: "telefono", label: "Teléfono", type: "text" },
       ]} />
 
-      <div style={{ overflowX: "auto" }}>
+      <div style={tablaWrap}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr>
@@ -2694,7 +2848,7 @@ function ModManiobras({ data, reload, desde, hasta, clientes, operadores, tablaF
 
       {!open && <AddBtn onClick={openNew} label="+ Nueva maniobra" />}
 
-      <div style={{ overflowX: "auto" }}>
+      <div style={tablaWrap}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
             <tr><Th>Fecha</Th><Th>Cliente</Th><Th>Operador</Th><Th>Cantidad</Th><Th>Tarifa s/IVA</Th><Th>Importe s/IVA</Th><Th>Importe c/IVA</Th><Th>Notas</Th><Th>Acciones</Th></tr>
@@ -2741,7 +2895,7 @@ const TOPE_RESICO = 3500000;
 // Validados para daltonismo (ΔE 24.7); la utilidad va en tinta y se distingue por ser línea
 const COLOR_INGRESOS = "#2a78d6";
 const COLOR_GASTOS   = "#eb6834";
-const COLOR_UTILIDAD = "#132019";
+const COLOR_UTILIDAD = "#111A15";
 const ROJO = "#C62828";
 
 const fmtEntero = (v) => (v < -0.5 ? "−" : "") + "$" + Math.round(Math.abs(v || 0)).toLocaleString("es-MX");
@@ -3204,15 +3358,15 @@ function imprimirLibro(corte, ctx) {
   const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escHtml(d.titulo)}</title>
 <style>
   @page { size: letter; margin: 14mm 12mm; }
-  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #132019; font-size: 10.5px; margin: 0; }
-  h1 { font-size: 17px; margin: 0 0 2px; } h2 { font-size: 12.5px; margin: 18px 0 6px; border-bottom: 1.5px solid #132019; padding-bottom: 3px; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #111A15; font-size: 10.5px; margin: 0; }
+  h1 { font-size: 17px; margin: 0 0 2px; } h2 { font-size: 12.5px; margin: 18px 0 6px; border-bottom: 1.5px solid #111A15; padding-bottom: 3px; }
   .sub { color: #52514e; font-size: 10px; margin-bottom: 10px; }
   table { width: 100%; border-collapse: collapse; } thead { display: table-header-group; }
   th { text-align: left; font-size: 9px; text-transform: uppercase; letter-spacing: .04em; color: #52514e; border-bottom: 1px solid #b8bdb9; padding: 4px 5px; }
   td { padding: 3.5px 5px; border-bottom: 1px solid #e6e8e6; vertical-align: top; } tr { page-break-inside: avoid; }
-  .n { text-align: right; white-space: nowrap; } .tot td { font-weight: 700; border-top: 1.5px solid #132019; }
+  .n { text-align: right; white-space: nowrap; } .tot td { font-weight: 700; border-top: 1.5px solid #111A15; }
   .resumen { width: 60%; } .firmas { display: flex; gap: 40px; margin-top: 46px; }
-  .firmas div { flex: 1; border-top: 1px solid #132019; padding-top: 4px; text-align: center; font-size: 10px; }
+  .firmas div { flex: 1; border-top: 1px solid #111A15; padding-top: 4px; text-align: center; font-size: 10px; }
 </style></head><body>
 <h1>VDL · ${escHtml(d.titulo)}</h1>
 <div class="sub">Montos sin IVA · emitido el ${escHtml(new Date().toLocaleString("es-MX"))}${d.m.enCurso ? " · CORTE EN CURSO: cifras preliminares" : ""}</div>
@@ -3246,22 +3400,20 @@ ${d.prestamos.length ? `<h2>Préstamos vigentes en el corte</h2>${tabla(["Concep
 function TooltipResultados({ active, payload }) {
   if (!active || !payload?.length) return null;
   const m = payload[0].payload;
-  const fila = (color, label, valor, linea) => (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14 }}>
-      <span style={{ display: "flex", alignItems: "center", gap: 6, color: C.muted }}>
-        <span style={{ width: 10, height: linea ? 2 : 10, borderRadius: 2, background: color }} />{label}
-      </span>
-      <strong style={{ color: valor < 0 ? ROJO : C.text }}>{fmtEntero(valor)}</strong>
-    </div>
-  );
+  const rojo = v => v < -0.5 ? "#B42318" : undefined;
   return (
-    <div style={{ background: "#FFFFFF", border: `1px solid ${C.border}`, borderRadius: 10, padding: "10px 12px", fontSize: 12, boxShadow: "0 4px 14px rgba(0,0,0,0.08)", display: "grid", gap: 4, minWidth: 210 }}>
-      <div style={{ fontWeight: 700, color: C.text }}>{nombreCorte(m.corte)}{m.enCurso ? " · en curso" : ""}</div>
-      <div style={{ color: C.muted, marginBottom: 2 }}>{rangoCorte(m.corte)}</div>
-      {fila(COLOR_INGRESOS, "Ingresos", m.ingresos)}
-      {fila(COLOR_GASTOS, "Gastos", m.gastos)}
-      {fila(COLOR_UTILIDAD, "Utilidad neta", m.utilNeta, true)}
-      <div style={{ color: C.muted }}>Margen neto: {pctTxt(m.margen)}</div>
+    <div style={{ ...cajaTooltip, display: "grid", gap: 5 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, paddingBottom: 6, marginBottom: 2, borderBottom: `1px solid ${C.borderSoft}` }}>
+        <span style={{ fontWeight: 600 }}>{nombreCorte(m.corte)}</span>
+        <span style={{ color: C.muted, fontSize: 11.5 }}>{m.enCurso ? "en curso · " : ""}{rangoCorte(m.corte)}</span>
+      </div>
+      <FilaTooltip color={COLOR_INGRESOS} label="Ingresos" valor={fmtEntero(m.ingresos)} />
+      <FilaTooltip color={COLOR_GASTOS} label="Gastos" valor={fmtEntero(m.gastos)} />
+      <FilaTooltip color={COLOR_UTILIDAD} forma="linea" label="Utilidad neta" valor={fmtEntero(m.utilNeta)} colorValor={rojo(m.utilNeta)} fuerte />
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 16, paddingTop: 6, marginTop: 2, borderTop: `1px solid ${C.borderSoft}`, color: C.muted }}>
+        <span>Margen neto</span>
+        <span style={{ fontWeight: 600, color: m.margen < 0 ? "#B42318" : C.text }}>{pctTxt(m.margen)}</span>
+      </div>
     </div>
   );
 }
@@ -3297,30 +3449,19 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
   const detalle = filas.find(m => m.corte === sel);
   const saldoOtorgado = r.otorgados.reduce((s, x) => s + (parseFloat(x.siniva) || parseFloat(x.monto) || 0), 0);
 
-  const card   = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: "18px 20px", marginBottom: 14 };
-  const titulo = { fontSize: 15, fontWeight: 700, color: C.text };
-  const th  = { padding: "9px 12px", fontSize: 11, fontWeight: 600, color: C.muted, background: "#F0F4F0", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap", textAlign: "right" };
-  const td  = { padding: "9px 12px", fontSize: 13, color: C.text, borderBottom: "1px solid #E2E8E3", textAlign: "right", whiteSpace: "nowrap", verticalAlign: "top" };
-  const sub = { fontSize: 11, color: C.muted, fontWeight: 400 };
-  const num = (v, bold) => <span style={{ color: v < -0.5 ? ROJO : C.text, fontWeight: bold ? 700 : 400 }}>{fmtEntero(v)}</span>;
-  const nota = { fontSize: 13, color: C.text, padding: "8px 0", borderBottom: `1px solid ${C.border}`, lineHeight: 1.5 };
-  const leyenda = (color, label, linea) => (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-      <span style={{ width: 12, height: linea ? 2 : 12, borderRadius: 3, background: color }} />{label}
-    </span>
-  );
+  const card   = { ...cardStyle, padding: "18px 20px", marginBottom: 16 };
+  const titulo = { fontSize: 15, fontWeight: 600, color: C.text, letterSpacing: "-0.01em" };
+  const th  = { padding: "10px 12px", fontSize: 12, fontWeight: 500, color: C.muted, background: C.head, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap", textAlign: "right" };
+  const td  = { padding: "10px 12px", fontSize: 13, color: C.text, borderBottom: `1px solid ${C.borderSoft}`, textAlign: "right", whiteSpace: "nowrap", verticalAlign: "top" };
+  const sub = { fontSize: 11.5, color: C.muted, fontWeight: 400 };
+  const num = (v, bold) => <span style={{ color: v < -0.5 ? "#B42318" : C.text, fontWeight: bold ? 600 : 400 }}>{fmtEntero(v)}</span>;
+  const nota = { fontSize: 13, color: C.text, padding: "10px 0", borderBottom: `1px solid ${C.borderSoft}`, lineHeight: 1.55 };
 
   if (filas.length === 0) return <div style={{ fontSize: 13, color: C.muted }}>Sin facturas ni gastos para mostrar.</div>;
 
   const pestanas = (
-    <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
-      {[["resultados", "Estado de resultados"], ["flujo", "Flujo de caja"]].map(([k, label]) => (
-        <button key={k} onClick={() => setVista(k)} style={{
-          padding: "7px 16px", borderRadius: 20, fontSize: 13, fontWeight: 600, cursor: "pointer",
-          border: vista === k ? "none" : `1.5px solid ${C.border}`,
-          background: vista === k ? C.greenStrong : "#FFFFFF", color: vista === k ? "#FFFFFF" : C.muted,
-        }}>{label}</button>
-      ))}
+    <div style={{ marginBottom: 16 }}>
+      <Segmentos opciones={[["resultados", "Estado de resultados"], ["flujo", "Flujo de caja"]]} valor={vista} onChange={setVista} />
     </div>
   );
   if (vista === "flujo") return (
@@ -3329,19 +3470,23 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
       <FlujoCaja flujo={flujo} movimientos={movimientos} movimientosFaltante={movimientosFaltante} reloadMovimientos={reloadMovimientos} />
     </div>
   );
-  const TONO = { bien: { icono: "▲", color: C.greenStrong }, alerta: { icono: "▼", color: "#B45309" }, info: { icono: "●", color: C.muted } };
+  const TONO = { bien: { nivel: "bien" }, alerta: { nivel: "aviso" }, info: { nivel: "info" } };
   const ctxLibro = { estado: r, flujo, gastos };
-  const botonLibro = { fontSize: 12, fontWeight: 600, color: C.greenStrong, background: C.greenSoft, border: "1px solid #B7D9B7", borderRadius: 8, padding: "5px 12px", cursor: "pointer" };
+  const botonLibro = { ...btnSecundario, padding: "6px 12px", fontSize: 12.5 };
+  // Cifras de apoyo de la gráfica (solo meses cerrados)
+  const nCerr = cerrados.length || 1;
+  const mejor = cerrados.reduce((b, m) => !b || m.utilNeta > b.utilNeta ? m : b, null);
+  const peor  = cerrados.reduce((b, m) => !b || m.utilNeta < b.utilNeta ? m : b, null);
 
   return (
     <div>
       {pestanas}
-      <div style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>
-        Por corte del cliente (del 26 al 25) · <strong style={{ color: C.text }}>sin IVA</strong> · Ingresos = facturas − notas de crédito, se hayan cobrado o no.
+      <div style={{ fontSize: 13, color: C.muted, marginBottom: 16, lineHeight: 1.55 }}>
+        Por corte del cliente (del 26 al 25) · <strong style={{ color: C.text, fontWeight: 600 }}>sin IVA</strong> · Ingresos = facturas − notas de crédito, se hayan cobrado o no.
         Haz clic en un mes para ver su detalle y descargar su libro.
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginBottom: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginBottom: 16 }}>
         <MiniKpi label="Ingresos" value={fmtEntero(tot.ingresos)} sub={`${cerrados.length} meses cerrados`} />
         <MiniKpi label="Gastos de operación" value={fmtEntero(tot.gastos)} sub={`${pctTxt(tot.ingresos ? tot.gastos / tot.ingresos : null)} de los ingresos`} />
         <MiniKpi label="Utilidad neta" value={fmtEntero(tot.utilNeta)} sub="después de intereses e impuesto" color={tot.utilNeta < 0 ? ROJO : C.greenStrong} />
@@ -3350,48 +3495,47 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
 
       {analisis.length > 0 && (
         <div style={card}>
-          <div style={{ ...titulo, marginBottom: 6 }}>Análisis</div>
-          {analisis.map(a => (
-            <div key={a.titulo} style={{ display: "flex", gap: 10, padding: "8px 0", borderBottom: `1px solid ${C.border}` }}>
-              <span style={{ color: TONO[a.tono].color, fontSize: 11, lineHeight: "20px", flexShrink: 0 }}>{TONO[a.tono].icono}</span>
+          <div style={{ ...titulo, marginBottom: 4 }}>Análisis</div>
+          {analisis.map((a, i) => (
+            <div key={a.titulo} style={{ display: "flex", gap: 12, padding: "11px 0", borderBottom: i < analisis.length - 1 ? `1px solid ${C.borderSoft}` : "none" }}>
+              <span style={{ marginTop: 1 }}><IconoEstado nivel={TONO[a.tono].nivel} size={17} /></span>
               <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{a.titulo}</div>
-                {a.detalle && <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{a.detalle}</div>}
+                <div style={{ fontSize: 13.5, fontWeight: 500, color: C.text }}>{a.titulo}</div>
+                {a.detalle && <div style={{ fontSize: 12.5, color: C.muted, marginTop: 2, lineHeight: 1.5 }}>{a.detalle}</div>}
               </div>
             </div>
           ))}
         </div>
       )}
 
-      <div style={card}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-          <div style={titulo}>Ingresos vs gastos por mes de corte</div>
-          <div style={{ display: "flex", gap: 14, fontSize: 12, color: C.muted, flexWrap: "wrap" }}>
-            {leyenda(COLOR_INGRESOS, "Ingresos")}
-            {leyenda(COLOR_GASTOS, "Gastos")}
-            {leyenda(COLOR_UTILIDAD, "Utilidad neta", true)}
-          </div>
-        </div>
+      <Tarjeta titulo="Ingresos vs gastos por mes de corte" sub="Barras: ingresos y gastos del corte · Línea: utilidad neta"
+        derecha={<Leyenda items={[{ color: COLOR_INGRESOS, label: "Ingresos" }, { color: COLOR_GASTOS, label: "Gastos" }, { color: COLOR_UTILIDAD, label: "Utilidad neta", forma: "linea" }]} />}
+        pie={filas.some(m => m.enCurso) ? "Las barras claras son el corte en curso: todavía faltan facturas y gastos." : null}>
+        {cerrados.length > 0 && (
+          <CifrasApoyo items={[
+            { label: "Ingreso promedio por corte", valor: fmtEntero(tot.ingresos / nCerr), nota: `${cerrados.length} cortes cerrados` },
+            { label: "Gasto promedio por corte", valor: fmtEntero(tot.gastos / nCerr), nota: `${pctTxt(tot.ingresos ? tot.gastos / tot.ingresos : null)} de los ingresos` },
+            { label: "Mayor utilidad", valor: fmtEntero(mejor.utilNeta), nota: `${nombreCorte(mejor.corte)} · margen ${pctTxt(mejor.margen)}`, color: mejor.utilNeta < 0 ? "#B42318" : undefined },
+            { label: "Menor utilidad", valor: fmtEntero(peor.utilNeta), nota: `${nombreCorte(peor.corte)} · margen ${pctTxt(peor.margen)}`, color: peor.utilNeta < 0 ? "#B42318" : undefined },
+          ]} />
+        )}
         <ResponsiveContainer width="100%" height={300}>
-          <ComposedChart data={filas} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={2} barCategoryGap="22%">
-            <CartesianGrid stroke="#EEF1EE" vertical={false} />
-            <XAxis dataKey="corto" tick={{ fontSize: 11, fill: C.muted }} tickLine={false} axisLine={{ stroke: C.border }} interval="preserveStartEnd" />
-            <YAxis tickFormatter={fmtCorto} tick={{ fontSize: 11, fill: C.muted }} tickLine={false} axisLine={false} width={56} />
-            <ReferenceLine y={0} stroke="#9CA89F" />
-            <Tooltip content={<TooltipResultados />} cursor={{ fill: "rgba(19,32,25,0.04)" }} />
-            <Bar dataKey="ingresos" fill={COLOR_INGRESOS} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
-              {filas.map(m => <Cell key={m.corte} fillOpacity={m.enCurso ? 0.4 : 1} />)}
+          <ComposedChart data={filas} margin={{ top: 8, right: 8, left: 0, bottom: 0 }} barGap={3} barCategoryGap="24%">
+            <CartesianGrid {...CUADRICULA} />
+            <XAxis dataKey="corto" {...EJE_X} interval="preserveStartEnd" />
+            <YAxis tickFormatter={fmtCorto} {...EJE_Y} />
+            <ReferenceLine y={0} stroke="#B8C1BC" />
+            <Tooltip content={<TooltipResultados />} cursor={{ fill: "rgba(17,26,21,0.04)" }} />
+            <Bar dataKey="ingresos" fill={COLOR_INGRESOS} radius={[4, 4, 0, 0]} maxBarSize={20} isAnimationActive={false}>
+              {filas.map(m => <Cell key={m.corte} fillOpacity={m.enCurso ? 0.35 : 1} />)}
             </Bar>
-            <Bar dataKey="gastos" fill={COLOR_GASTOS} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
-              {filas.map(m => <Cell key={m.corte} fillOpacity={m.enCurso ? 0.4 : 1} />)}
+            <Bar dataKey="gastos" fill={COLOR_GASTOS} radius={[4, 4, 0, 0]} maxBarSize={20} isAnimationActive={false}>
+              {filas.map(m => <Cell key={m.corte} fillOpacity={m.enCurso ? 0.35 : 1} />)}
             </Bar>
-            <Line dataKey="utilNeta" stroke={COLOR_UTILIDAD} strokeWidth={2} dot={{ r: 4, fill: COLOR_UTILIDAD, stroke: "#FFFFFF", strokeWidth: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
+            <Line dataKey="utilNeta" stroke={COLOR_UTILIDAD} strokeWidth={2} strokeLinejoin="round" dot={{ r: 4, fill: COLOR_UTILIDAD, stroke: "#FFFFFF", strokeWidth: 2 }} activeDot={{ r: 5, stroke: "#FFFFFF", strokeWidth: 2 }} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
-        {filas.some(m => m.enCurso) && (
-          <div style={{ fontSize: 11, color: C.muted, marginTop: 6 }}>Las barras claras son el corte en curso: todavía faltan facturas y gastos.</div>
-        )}
-      </div>
+      </Tarjeta>
 
       <div style={{ ...card, padding: 0, overflow: "hidden" }}>
         <div style={{ overflowX: "auto" }}>
@@ -3407,18 +3551,18 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
             <tbody>
               {filas.map(m => (
                 <tr key={m.corte} onClick={() => setSel(sel === m.corte ? null : m.corte)}
-                  style={{ cursor: "pointer", background: sel === m.corte ? "#F0FAF0" : m.enCurso ? "#FAFAF7" : "#FFFFFF" }}>
+                  style={{ cursor: "pointer", background: sel === m.corte ? "#F1F8F3" : m.enCurso ? "#FCFCFA" : "#FFFFFF", boxShadow: sel === m.corte ? `inset 3px 0 0 ${C.green}` : "none" }}>
                   <td style={{ ...td, textAlign: "left" }}>
                     <div style={{ fontWeight: 600 }}>
                       {nombreCorte(m.corte)}
-                      {m.enCurso && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10, background: "#FEF3C7", color: "#92400E" }}>en curso</span>}
+                      {m.enCurso && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 500, padding: "1px 8px", borderRadius: 999, background: TONOS.aviso.bg, color: TONOS.aviso.color, verticalAlign: "1px" }}>en curso</span>}
                     </div>
                     <div style={sub}>{rangoCorte(m.corte)}</div>
                   </td>
                   <td style={td}>
                     {num(m.ingresos)}
                     {m.nc > 0 && <div style={sub}>NC −{fmtEntero(m.nc)}</div>}
-                    {m.difOperado && m.cerrado && <div style={{ ...sub, color: "#B45309" }} title="Lo facturado no coincide con lo operado según rutas">⚠ vs rutas</div>}
+                    {m.difOperado && m.cerrado && <div style={{ ...sub, color: "#B45309" }} title="Lo facturado no coincide con lo operado según rutas">● no cuadra con rutas</div>}
                   </td>
                   <td style={td}>{num(m.gastos)}</td>
                   <td style={td}>{num(m.utilOper)}</td>
@@ -3429,18 +3573,18 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
                   <td style={td}>{num(m.acumulada)}</td>
                 </tr>
               ))}
-              <tr style={{ background: "#F5F7F4" }}>
-                <td style={{ ...td, textAlign: "left", fontWeight: 800, borderBottom: "none" }}>
+              <tr style={{ background: C.head, boxShadow: `inset 0 1px 0 ${C.border}` }}>
+                <td style={{ ...td, textAlign: "left", fontWeight: 600, borderBottom: "none" }}>
                   Total meses cerrados
                   <div style={sub}>{cerrados.length ? `${nombreCorte(cerrados[0].corte)} – ${nombreCorte(cerrados[cerrados.length - 1].corte)}` : "—"}</div>
                 </td>
-                <td style={{ ...td, fontWeight: 700, borderBottom: "none" }}>{num(tot.ingresos, true)}</td>
+                <td style={{ ...td, fontWeight: 600, borderBottom: "none" }}>{num(tot.ingresos, true)}</td>
                 <td style={{ ...td, borderBottom: "none" }}>{num(tot.gastos, true)}</td>
                 <td style={{ ...td, borderBottom: "none" }}>{num(tot.utilOper, true)}</td>
                 <td style={{ ...td, borderBottom: "none" }}>{num(-tot.intereses, true)}</td>
                 <td style={{ ...td, borderBottom: "none" }}>{num(-tot.impuesto, true)}</td>
                 <td style={{ ...td, borderBottom: "none" }}>{num(tot.utilNeta, true)}</td>
-                <td style={{ ...td, borderBottom: "none", fontWeight: 700 }}>{pctTxt(margenTot)}</td>
+                <td style={{ ...td, borderBottom: "none", fontWeight: 600 }}>{pctTxt(margenTot)}</td>
                 <td style={{ ...td, borderBottom: "none" }} />
               </tr>
             </tbody>
@@ -3455,15 +3599,15 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               <button onClick={() => descargarLibroExcel(detalle.corte, ctxLibro).catch(e => alert(e.message))} style={botonLibro}>Libro en Excel</button>
               <button onClick={() => imprimirLibro(detalle.corte, ctxLibro)} style={botonLibro}>Libro en PDF</button>
-              <button onClick={() => setSel(null)} style={{ fontSize: 12, color: C.muted, background: "transparent", border: `1px solid ${C.border}`, borderRadius: 8, padding: "4px 10px", cursor: "pointer" }}>Cerrar</button>
+              <button onClick={() => setSel(null)} style={{ ...btnSecundario, padding: "6px 12px", fontSize: 12.5, color: C.muted }}>Cerrar</button>
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18 }}>
             <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>Facturas y notas de crédito</div>
+              <div style={{ ...eyebrow, marginBottom: 6 }}>Facturas y notas de crédito</div>
               {detalle.docs.length === 0 ? <div style={sub}>Sin facturas en este corte.</div> :
                 [...detalle.docs].sort((a, b) => (a.fcarga || "").localeCompare(b.fcarga || "")).map(x => (
-                  <div key={x.id || x.factura} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 12 }}>
+                  <div key={x.id || x.factura} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 12.5 }}>
                     <span style={{ minWidth: 0 }}>
                       <div style={{ color: C.text, overflow: "hidden", textOverflow: "ellipsis" }}>{(x.periodo || x.notas || x.factura || "").trim() || "Sin descripción"}</div>
                       <div style={sub}>{x.tipo === "NC" ? "Nota de crédito" : "Factura"} · {x.fcarga || "sin fecha"} · {x.estatus || "Pendiente"}</div>
@@ -3480,7 +3624,7 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
               )}
             </div>
             <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>De ingresos a utilidad</div>
+              <div style={{ ...eyebrow, marginBottom: 6 }}>De ingresos a utilidad</div>
               {[
                 ["Ingresos", detalle.ingresos, true],
                 ...Object.entries(detalle.porTipo).sort((a, b) => b[1] - a[1]).map(([t, v]) => [`− ${t}`, -v]),
@@ -3489,7 +3633,7 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
                 [`− Impuesto ${TASA_SAT * 100}%`, -detalle.impuesto],
                 ["= Utilidad neta", detalle.utilNeta, true],
               ].map(([label, v, bold]) => (
-                <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13, fontWeight: bold ? 700 : 400 }}>
+                <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 13, fontWeight: bold ? 600 : 400 }}>
                   <span>{label}</span>
                   <span style={{ display: "flex", gap: 10 }}>
                     {!bold && detalle.ingresos > 0 && <span style={sub}>{pctTxt(-v / detalle.ingresos)}</span>}
@@ -3507,7 +3651,7 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
         <div style={{ fontSize: 12, color: C.muted, marginBottom: 10 }}>
           El dinero de un préstamo no es ingreso ni gasto: solo el interés es gasto, repartido entre los meses que duró.
         </div>
-        <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "6px 0" }}>Recibidos</div>
+        <div style={{ ...eyebrow, margin: "6px 0" }}>Recibidos</div>
         {r.recibidos.length === 0 ? <div style={sub}>Sin préstamos registrados en el módulo Préstamos.</div> : (
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -3541,12 +3685,12 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
             {r.pagosPrestamo.map(x => `${(x.concepto || "").trim()} ${fmtEntero(parseFloat(x.monto) || 0)} (${x.fecha})`).join(" · ")}
           </div>
         )}
-        <div style={{ fontSize: 12, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "16px 0 6px" }}>
+        <div style={{ ...eyebrow, margin: "16px 0 6px" }}>
           Prestados por la empresa · por recuperar {fmtEntero(saldoOtorgado)}
         </div>
         {r.otorgados.length === 0 ? <div style={sub}>Sin préstamos otorgados (gastos tipo “{GASTO_PRESTAMO_OTORGADO}”).</div> :
           [...r.otorgados].sort((a, b) => (a.fecha || "").localeCompare(b.fecha || "")).map(x => (
-            <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
+            <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 13 }}>
               <span>{(x.concepto || "").trim() || "Sin concepto"} <span style={sub}>· {x.fecha || "sin fecha"}</span></span>
               <span>{num(parseFloat(x.monto) || 0)}</span>
             </div>
@@ -3604,6 +3748,25 @@ function ModResultados({ ingresos, gastos, prestamos, rutas, maniobras, movimien
 const COLOR_CAJA = "#008300";
 const TIPOS_MOVIMIENTO = ["Aportación", "Retiro", "Saldo en banco"];
 
+function TooltipCaja({ active, payload }) {
+  if (!active || !payload?.length) return null;
+  const x = payload[0].payload;
+  return (
+    <div style={{ ...cajaTooltip, display: "grid", gap: 5 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, paddingBottom: 6, marginBottom: 2, borderBottom: `1px solid ${C.borderSoft}` }}>
+        <span style={{ fontWeight: 600 }}>{nombreCorte(x.corte)}</span>
+        <span style={{ color: C.muted, fontSize: 11.5 }}>{x.enCurso ? "en curso · " : ""}{rangoCorte(x.corte)}</span>
+      </div>
+      <FilaTooltip color={COLOR_CAJA} forma="area" label="Caja al cierre" valor={fmtEntero(x.caja)} colorValor={x.caja < -0.5 ? "#B42318" : undefined} fuerte />
+      <FilaTooltip color={COLOR_UTILIDAD} forma="linea" label="Utilidad acumulada" valor={fmtEntero(x.utilAcum)} colorValor={x.utilAcum < -0.5 ? "#B42318" : undefined} />
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 16, paddingTop: 6, marginTop: 2, borderTop: `1px solid ${C.borderSoft}`, color: C.muted }}>
+        <span>Reinvertido (utilidad − caja)</span>
+        <span style={{ fontWeight: 600, color: C.text }}>{fmtEntero(x.utilAcum - x.caja)}</span>
+      </div>
+    </div>
+  );
+}
+
 function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos }) {
   const VACIO = { fecha: new Date().toISOString().slice(0, 10), tipo: "Saldo en banco", monto: "", notas: "" };
   const [form, setForm] = useState(VACIO);
@@ -3626,55 +3789,54 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
     if (error) alert(error.message); else reloadMovimientos();
   };
 
-  const card   = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: "18px 20px", marginBottom: 14 };
-  const titulo = { fontSize: 15, fontWeight: 700, color: C.text };
-  const th  = { padding: "9px 12px", fontSize: 11, fontWeight: 600, color: C.muted, background: "#F0F4F0", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap", textAlign: "right" };
-  const td  = { padding: "9px 12px", fontSize: 13, color: C.text, borderBottom: "1px solid #E2E8E3", textAlign: "right", whiteSpace: "nowrap" };
-  const sub = { fontSize: 11, color: C.muted };
-  const num = (v, bold) => <span style={{ color: v < -0.5 ? ROJO : C.text, fontWeight: bold ? 700 : 400 }}>{fmtEntero(v)}</span>;
+  const card   = { ...cardStyle, padding: "18px 20px", marginBottom: 16 };
+  const titulo = { fontSize: 15, fontWeight: 600, color: C.text, letterSpacing: "-0.01em" };
+  const th  = { padding: "10px 12px", fontSize: 12, fontWeight: 500, color: C.muted, background: C.head, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap", textAlign: "right" };
+  const td  = { padding: "10px 12px", fontSize: 13, color: C.text, borderBottom: `1px solid ${C.borderSoft}`, textAlign: "right", whiteSpace: "nowrap" };
+  const sub = { fontSize: 12, color: C.muted };
+  const num = (v, bold) => <span style={{ color: v < -0.5 ? "#B42318" : C.text, fontWeight: bold ? 600 : 400 }}>{fmtEntero(v)}</span>;
 
   return (
     <div>
-      <div style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>
+      <div style={{ fontSize: 13, color: C.muted, marginBottom: 16, lineHeight: 1.55 }}>
         Lo que realmente entra y sale del banco, día por día. La utilidad no es dinero disponible hasta que el cliente paga:
         aquí se ve cuánto de ella está reinvertido en la operación y cuánto hay en caja.
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, marginBottom: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12, marginBottom: 16 }}>
         <MiniKpi label="Caja hoy (calculada)" value={fmtEntero(flujo.caja)} sub="con impuestos ya descontados" color={flujo.caja < 0 ? ROJO : C.greenStrong} />
         <MiniKpi label="Por cobrar al cliente" value={fmtEntero(flujo.porCobrar)} sub="facturado sin IVA aún no pagado" />
         <MiniKpi label="Impuestos a pagar el 17" value={fmtEntero(flujo.impPorPagar)} sub="estimado: ISR + IVA de lo cobrado" />
         <MiniKpi label="Aportado por el dueño" value={fmtEntero(flujo.aportNecesaria + flujo.aportaciones - flujo.retiros)} sub={flujo.aportNecesaria > 0.5 ? `${fmtEntero(flujo.aportNecesaria)} calculado para no quedar en negativo` : "capturado en movimientos"} />
       </div>
 
-      <div style={card}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-          <div style={titulo}>Caja vs utilidad acumulada</div>
-          <div style={{ display: "flex", gap: 14, fontSize: 12, color: C.muted, flexWrap: "wrap" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 12, height: 12, borderRadius: 3, background: COLOR_CAJA, opacity: 0.35 }} />Caja al cierre del corte</span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 12, height: 2, background: COLOR_UTILIDAD }} />Utilidad neta acumulada</span>
-          </div>
-        </div>
+      <Tarjeta titulo="Caja vs utilidad acumulada" sub="Al cierre de cada corte · la distancia entre ambas es lo reinvertido en la operación"
+        derecha={<Leyenda items={[{ color: COLOR_CAJA, label: "Caja al cierre del corte", forma: "area" }, { color: COLOR_UTILIDAD, label: "Utilidad neta acumulada", forma: "linea" }]} />}
+        pie="La distancia entre las dos líneas es lo que está reinvertido: sobre todo, facturas que el cliente todavía no paga.">
         <ResponsiveContainer width="100%" height={280}>
           <ComposedChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid stroke="#EEF1EE" vertical={false} />
-            <XAxis dataKey="corto" tick={{ fontSize: 11, fill: C.muted }} tickLine={false} axisLine={{ stroke: C.border }} interval="preserveStartEnd" />
-            <YAxis tickFormatter={fmtCorto} tick={{ fontSize: 11, fill: C.muted }} tickLine={false} axisLine={false} width={56} />
-            <ReferenceLine y={0} stroke="#9CA89F" />
-            <Tooltip formatter={(v, name) => [fmtEntero(v), name]} labelFormatter={(l, p) => p?.[0] ? `${nombreCorte(p[0].payload.corte)} · ${rangoCorte(p[0].payload.corte)}` : l}
-              contentStyle={{ borderRadius: 10, border: `1px solid ${C.border}`, fontSize: 12 }} />
-            <Area dataKey="caja" name="Caja al cierre" stroke={COLOR_CAJA} strokeWidth={2} fill={COLOR_CAJA} fillOpacity={0.1} isAnimationActive={false} />
-            <Line dataKey="utilAcum" name="Utilidad acumulada" stroke={COLOR_UTILIDAD} strokeWidth={2} dot={{ r: 4, fill: COLOR_UTILIDAD, stroke: "#FFFFFF", strokeWidth: 2 }} isAnimationActive={false} />
+            <defs>
+              <linearGradient id="cajaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={COLOR_CAJA} stopOpacity={0.16} />
+                <stop offset="100%" stopColor={COLOR_CAJA} stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid {...CUADRICULA} />
+            <XAxis dataKey="corto" {...EJE_X} interval="preserveStartEnd" />
+            <YAxis tickFormatter={fmtCorto} {...EJE_Y} />
+            <ReferenceLine y={0} stroke="#B8C1BC" />
+            <Tooltip content={<TooltipCaja />} cursor={{ stroke: "#B8C1BC", strokeWidth: 1 }} />
+            <Area dataKey="caja" name="Caja al cierre" stroke={COLOR_CAJA} strokeWidth={2} fill="url(#cajaGrad)" fillOpacity={1} isAnimationActive={false} activeDot={{ r: 5, fill: COLOR_CAJA, stroke: "#FFFFFF", strokeWidth: 2 }} />
+            <Line dataKey="utilAcum" name="Utilidad acumulada" stroke={COLOR_UTILIDAD} strokeWidth={2} dot={{ r: 4, fill: COLOR_UTILIDAD, stroke: "#FFFFFF", strokeWidth: 2 }} activeDot={{ r: 5, stroke: "#FFFFFF", strokeWidth: 2 }} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
-        <div style={{ fontSize: 11, color: C.muted, marginTop: 6 }}>La distancia entre las dos líneas es lo que está reinvertido: sobre todo, facturas que el cliente todavía no paga.</div>
-      </div>
+      </Tarjeta>
 
       <div style={card}>
         <div style={{ ...titulo, marginBottom: 4 }}>¿Dónde está tu utilidad?</div>
         <div style={{ ...sub, marginBottom: 10 }}>De la utilidad acumulada a la caja de hoy, partida por partida. Cuadra al peso.</div>
         {flujo.puente.map(p => (
-          <div key={p.label} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "7px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13, fontWeight: p.total ? 800 : 400, borderTop: p.label === "Caja hoy" ? `2px solid ${C.text}` : undefined }}>
+          <div key={p.label} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 13, fontWeight: p.total ? 600 : 400, borderTop: p.label === "Caja hoy" ? `1.5px solid ${C.text}` : undefined }}>
             <span>{p.label}</span>
             {num(p.monto, p.total)}
           </div>
@@ -3693,9 +3855,9 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
             </thead>
             <tbody>
               {datos.map(x => (
-                <tr key={x.corte} style={{ background: x.enCurso ? "#FAFAF7" : "#FFFFFF" }}>
+                <tr key={x.corte} style={{ background: x.enCurso ? "#FCFCFA" : "#FFFFFF" }}>
                   <td style={{ ...td, textAlign: "left" }}>
-                    <div style={{ fontWeight: 600 }}>{nombreCorte(x.corte)}{x.enCurso && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, padding: "1px 7px", borderRadius: 10, background: "#FEF3C7", color: "#92400E" }}>en curso</span>}</div>
+                    <div style={{ fontWeight: 600 }}>{nombreCorte(x.corte)}{x.enCurso && <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 500, padding: "1px 8px", borderRadius: 999, background: TONOS.aviso.bg, color: TONOS.aviso.color, verticalAlign: "1px" }}>en curso</span>}</div>
                     <div style={sub}>{rangoCorte(x.corte)}</div>
                   </td>
                   <td style={td}>{num(x.cobros)}</td>
@@ -3731,26 +3893,29 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
               </Field>
               <Field label="Monto"><Input type="number" placeholder="0.00" value={form.monto} onChange={e => setForm(f => ({ ...f, monto: e.target.value }))} /></Field>
               <Field label="Notas"><Input placeholder="Opcional" value={form.notas} onChange={e => setForm(f => ({ ...f, notas: e.target.value }))} /></Field>
-              <button onClick={guardar} disabled={guardando} style={{ padding: "9px 16px", borderRadius: 10, border: "none", background: C.green, color: "#fff", fontSize: 13, fontWeight: 600, cursor: guardando ? "not-allowed" : "pointer" }}>
+              <button onClick={guardar} disabled={guardando} style={{ ...btnPrimario, justifyContent: "center", padding: "9px 16px", cursor: guardando ? "not-allowed" : "pointer", opacity: guardando ? 0.7 : 1 }}>
                 {guardando ? "Guardando..." : "Agregar"}
               </button>
             </div>
             <ErrBanner msg={err} />
             {flujo.checkpoints.map(x => (
-              <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13, flexWrap: "wrap" }}>
+              <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 13, flexWrap: "wrap" }}>
                 <span>Banco al {x.fecha}: <strong>{fmtEntero(x.monto)}</strong> <span style={sub}>· calculado {fmtEntero(x.calculado)}</span></span>
                 <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <strong style={{ color: Math.abs(x.diferencia) < 1 ? C.greenStrong : "#B45309" }}>{Math.abs(x.diferencia) < 1 ? "Cuadra" : `Diferencia ${fmtEntero(x.diferencia)}`}</strong>
-                  <button onClick={() => borrar(x)} style={{ fontSize: 11, color: ROJO, background: "transparent", border: "none", cursor: "pointer" }}>Eliminar</button>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 9px", borderRadius: 999, fontSize: 12, fontWeight: 500, background: (Math.abs(x.diferencia) < 1 ? TONOS.bien : TONOS.aviso).bg, color: (Math.abs(x.diferencia) < 1 ? TONOS.bien : TONOS.aviso).color }}>
+                    <span style={{ width: 6, height: 6, borderRadius: "50%", background: (Math.abs(x.diferencia) < 1 ? TONOS.bien : TONOS.aviso).dot }} />
+                    {Math.abs(x.diferencia) < 1 ? "Cuadra" : `Diferencia ${fmtEntero(x.diferencia)}`}
+                  </span>
+                  <button onClick={() => borrar(x)} style={{ fontSize: 12, fontWeight: 500, color: "#B42318", background: "transparent", border: "none", cursor: "pointer", padding: "2px 4px" }}>Eliminar</button>
                 </span>
               </div>
             ))}
             {(movimientos || []).filter(x => x.tipo !== "Saldo en banco").sort((a, b) => b.fecha.localeCompare(a.fecha)).map(x => (
-              <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
+              <div key={x.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 13 }}>
                 <span>{x.tipo} · {x.fecha}{x.notas && <span style={sub}> · {x.notas}</span>}</span>
                 <span style={{ display: "flex", gap: 10, alignItems: "center" }}>
                   {num(x.tipo === "Retiro" ? -parseFloat(x.monto) : parseFloat(x.monto))}
-                  <button onClick={() => borrar(x)} style={{ fontSize: 11, color: ROJO, background: "transparent", border: "none", cursor: "pointer" }}>Eliminar</button>
+                  <button onClick={() => borrar(x)} style={{ fontSize: 12, fontWeight: 500, color: "#B42318", background: "transparent", border: "none", cursor: "pointer", padding: "2px 4px" }}>Eliminar</button>
                 </span>
               </div>
             ))}
@@ -3812,7 +3977,7 @@ function ModBitacora() {
 
   return (
     <div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14, padding: "10px 14px", background: "#EFF3EF", borderRadius: 12, border: "1px solid #E2E8E3" }}>
+      <div style={{ ...cardStyle, display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 14, padding: "12px 14px" }}>
         <select value={filtros.usuario} onChange={e => setFiltros(f => ({ ...f, usuario: e.target.value }))} style={{ ...selectStyle, width: "auto", minWidth: 180 }}>
           <option value="">Todos los usuarios</option>
           {usuarios.map(u => <option key={u} value={u}>{u}</option>)}
@@ -3823,7 +3988,7 @@ function ModBitacora() {
         </select>
         <input placeholder="Buscar (ID, concepto, monto...)" value={filtros.texto} onChange={e => setFiltros(f => ({ ...f, texto: e.target.value }))} style={{ ...inputStyle, width: "auto", flex: 1, minWidth: 200 }} />
       </div>
-      <div style={{ overflowX: "auto" }}>
+      <div style={tablaWrap}>
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead><tr><Th>Fecha y hora</Th><Th>Usuario</Th><Th>Acción</Th><Th>Módulo</Th><Th>Registro</Th><Th>Detalle</Th></tr></thead>
           <tbody>
@@ -3832,17 +3997,20 @@ function ModBitacora() {
                 <tr key={x.id}>
                   <Td>{new Date(x.fecha).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}</Td>
                   <Td bold>{x.usuario}</Td>
-                  <Td><span style={{ fontSize: 11, fontWeight: 700, padding: "2px 9px", borderRadius: 10, background: x.accion === "DELETE" ? "#FCEBEB" : x.accion === "INSERT" ? C.greenSoft : "#E8EEF7", color: x.accion === "DELETE" ? ROJO : x.accion === "INSERT" ? C.greenStrong : "#1E3A8A" }}>{ACCIONES[x.accion] || x.accion}</span></Td>
+                  <Td>{(() => { const t = x.accion === "DELETE" ? TONOS.critico : x.accion === "INSERT" ? TONOS.bien : TONOS.info; return (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 500, padding: "2px 8px 2px 7px", borderRadius: 999, background: t.bg, color: t.color }}>
+                      <span style={{ width: 6, height: 6, borderRadius: "50%", background: t.dot }} />{ACCIONES[x.accion] || x.accion}
+                    </span>); })()}</Td>
                   <Td>{NOMBRE_TABLA[x.tabla] || x.tabla}</Td>
                   <Td><IdBadge id={x.registro_id} /></Td>
-                  <td style={{ padding: "9px 12px", fontSize: 12, color: C.text, borderBottom: "1px solid #E2E8E3", maxWidth: 520, wordBreak: "break-word" }}>{resumen(x)}</td>
+                  <td style={{ padding: "10px 12px", fontSize: 12.5, color: C.text2, borderBottom: `1px solid ${C.borderSoft}`, maxWidth: 520, wordBreak: "break-word", lineHeight: 1.5 }}>{resumen(x)}</td>
                 </tr>
               ))}
           </tbody>
         </table>
       </div>
       {hayMas && (
-        <button onClick={() => cargar(filas[filas.length - 1].id)} style={{ marginTop: 12, padding: "8px 16px", borderRadius: 10, border: `1px solid ${C.border}`, background: "#fff", fontSize: 13, cursor: "pointer", color: C.text }}>
+        <button onClick={() => cargar(filas[filas.length - 1].id)} style={{ ...btnSecundario, marginTop: 12 }}>
           Cargar cambios anteriores
         </button>
       )}
@@ -3895,39 +4063,39 @@ function ModAlertas({ alertas, revisadas, revisadasFaltante, irA, recargar }) {
     return [];
   };
 
-  const card = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: "16px 18px", marginBottom: 12 };
-  const sub = { fontSize: 11, color: C.muted };
-  const enlace = { background: "none", border: "none", padding: 0, cursor: "pointer", color: "#1D4ED8", textDecoration: "underline", textAlign: "left", fontSize: 13, fontFamily: "inherit" };
-  const botonChico = { fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 8, cursor: "pointer", border: `1px solid ${C.border}`, background: "#FFFFFF", color: C.muted, flexShrink: 0 };
+  const card = { ...cardStyle, padding: "16px 18px", marginBottom: 12 };
+  const sub = { fontSize: 12, color: C.muted };
+  const enlace = { background: "none", border: "none", padding: 0, cursor: "pointer", color: "#1F5FBF", textDecoration: "underline", textDecorationColor: "rgba(31,95,191,0.3)", textUnderlineOffset: 3, textAlign: "left", fontSize: 13, lineHeight: 1.5, fontFamily: "inherit" };
+  const botonChico = { ...btnSecundario, fontSize: 12, padding: "4px 10px", borderRadius: 7, color: C.text2, flexShrink: 0 };
   const MAX_NOTAS = 10;
   const criticas = alertas.filter(a => a.nivel === "critica").length;
   const avisos = alertas.filter(a => a.nivel === "aviso").length;
 
   return (
     <div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, marginBottom: 14 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
         <MiniKpi label="Críticas" value={criticas} sub="atender hoy" color={criticas ? ROJO : C.greenStrong} />
-        <MiniKpi label="Avisos" value={avisos} sub="revisar y validar" color={avisos ? "#B45309" : C.greenStrong} />
+        <MiniKpi label="Avisos" value={avisos} sub="revisar y validar" color={avisos ? "#E39B1B" : C.greenStrong} />
         <MiniKpi label="Validadas como correctas" value={(revisadas || []).length} sub="ya no aparecen" />
       </div>
-      <div style={{ fontSize: 13, color: C.muted, marginBottom: 14 }}>
+      <div style={{ fontSize: 13, color: C.muted, marginBottom: 16, lineHeight: 1.55 }}>
         Cada enlace abre el módulo donde está el dato, mostrando solo esos registros. Ahí se revisan y se corrigen con los botones de editar o eliminar.
         Todo cambio queda en la Bitácora con el nombre de quien lo hizo.
       </div>
-      {alertas.length === 0 && <div style={{ ...card, fontSize: 14, color: C.greenStrong, fontWeight: 600 }}>✓ Sin alertas: todo en orden.</div>}
+      {alertas.length === 0 && <div style={{ ...card, display: "flex", alignItems: "center", gap: 10, fontSize: 14, color: C.greenStrong, fontWeight: 500 }}><IconoEstado nivel="bien" />Sin alertas: todo en orden.</div>}
       {alertas.map(a => {
         const notas = notasDe(a);
         const visibles = abiertas[a.id] ? notas : notas.slice(0, MAX_NOTAS);
         const modulo = notas[0]?.modulo;
         return (
-          <div key={a.id} style={{ ...card, borderLeft: `4px solid ${NIVEL_ALERTA[a.nivel].texto}` }}>
-            <div style={{ display: "flex", gap: 10 }}>
-              <span style={{ fontSize: 15, lineHeight: "20px" }}>{NIVEL_ALERTA[a.nivel].icono}</span>
+          <div key={a.id} style={{ ...card, boxShadow: `inset 3px 0 0 ${NIVEL_ALERTA[a.nivel].punto}, ${SOMBRA}` }}>
+            <div style={{ display: "flex", gap: 12 }}>
+              <span style={{ marginTop: 1 }}><IconoEstado nivel={a.nivel} /></span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: NIVEL_ALERTA[a.nivel].texto }}>{a.titulo}</div>
-                <div style={{ fontSize: 12, color: "#4A5C52", marginTop: 2 }}>{a.detalle}</div>
+                <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{a.titulo}</div>
+                <div style={{ fontSize: 12.5, color: C.muted, marginTop: 2, marginBottom: 4, lineHeight: 1.5 }}>{a.detalle}</div>
                 {visibles.map(x => (
-                  <div key={x.key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}` }}>
+                  <div key={x.key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${C.borderSoft}` }}>
                     <button onClick={() => irA(x.modulo, x.ids, a.titulo)} style={enlace}>{x.texto} → {MODULO[x.modulo]}</button>
                     {x.clave && !revisadasFaltante && (
                       <button disabled={!!ocupado} onClick={() => validar(x.clave, x.nota)} style={botonChico}>{ocupado === x.clave ? "..." : "Validado, no es error"}</button>
@@ -3949,15 +4117,15 @@ function ModAlertas({ alertas, revisadas, revisadasFaltante, irA, recargar }) {
         );
       })}
       {revisadasFaltante && (
-        <div style={{ ...card, fontSize: 12, color: "#92400E", background: "#FFFBEB", borderColor: "#FDE68A" }}>
+        <div style={{ ...card, fontSize: 12.5, color: TONOS.aviso.color, background: TONOS.aviso.bg, borderColor: "#F5DDB0" }}>
           Para poder validar notas como correctas falta crear la tabla en Supabase (supabase/alertas_revisadas.sql).
         </div>
       )}
       {(revisadas || []).length > 0 && (
         <div style={card}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>Validadas como correctas</div>
+          <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 4 }}>Validadas como correctas</div>
           {[...revisadas].sort((a, b) => (b.created_at || "").localeCompare(a.created_at || "")).map(x => (
-            <div key={x.clave} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "6px 0", borderBottom: `1px solid ${C.border}`, fontSize: 13 }}>
+            <div key={x.clave} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: `1px solid ${C.borderSoft}`, fontSize: 13 }}>
               <div style={{ minWidth: 0 }}>
                 <div>{x.nota || x.clave}</div>
                 <div style={sub}>{x.usuario || "—"} · {new Date(x.created_at).toLocaleString("es-MX", { dateStyle: "short", timeStyle: "short" })}</div>
@@ -3975,9 +4143,9 @@ function ModAlertas({ alertas, revisadas, revisadasFaltante, irA, recargar }) {
 function FocoBanner({ foco, n, onQuitar }) {
   if (!foco) return null;
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 14px", marginBottom: 14, borderRadius: 12, background: "#FFFBEB", border: "1px solid #FDE68A", fontSize: 13, color: "#92400E" }}>
-      <span>⚠️ <strong>{foco.titulo}</strong> · mostrando {n} registro{n !== 1 ? "s" : ""} de la alerta. Edítalos o elimínalos con los botones de cada fila.</span>
-      <button onClick={onQuitar} style={{ fontSize: 12, fontWeight: 600, padding: "5px 12px", borderRadius: 8, border: "1px solid #F59E0B", background: "#FFFFFF", color: "#92400E", cursor: "pointer" }}>Ver todos</button>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 14px", marginBottom: 14, borderRadius: 10, background: TONOS.aviso.bg, border: "1px solid #F5DDB0", fontSize: 13, color: TONOS.aviso.color }}>
+      <span style={{ display: "flex", alignItems: "center", gap: 10 }}><IconoEstado nivel="aviso" size={16} /><span><strong style={{ fontWeight: 600 }}>{foco.titulo}</strong> · mostrando {n} registro{n !== 1 ? "s" : ""} de la alerta. Edítalos o elimínalos con los botones de cada fila.</span></span>
+      <button onClick={onQuitar} style={{ ...btnSecundario, padding: "5px 12px", fontSize: 12.5, color: TONOS.aviso.color, borderColor: "#EBCB8E" }}>Ver todos</button>
     </div>
   );
 }
@@ -4014,9 +4182,9 @@ function ModCuenta({ usuario, onNombre }) {
     setMsgClave("✓ Contraseña actualizada. Úsala la próxima vez que entres.");
   };
 
-  const card = { background: C.card, border: `1px solid ${C.border}`, borderRadius: 16, padding: "18px 20px", marginBottom: 14, maxWidth: 520 };
-  const titulo = { fontSize: 15, fontWeight: 700, color: C.text, marginBottom: 12 };
-  const boton = { padding: "9px 18px", borderRadius: 10, border: "none", background: C.green, color: "#fff", fontSize: 13, fontWeight: 600, cursor: guardando ? "not-allowed" : "pointer", opacity: guardando ? 0.7 : 1 };
+  const card = { ...cardStyle, padding: "20px 22px", marginBottom: 16, maxWidth: 560 };
+  const titulo = { fontSize: 15, fontWeight: 600, color: C.text, letterSpacing: "-0.01em", marginBottom: 16, paddingBottom: 12, borderBottom: `1px solid ${C.borderSoft}` };
+  const boton = { ...btnPrimario, cursor: guardando ? "not-allowed" : "pointer", opacity: guardando ? 0.7 : 1 };
 
   return (
     <div>
@@ -4066,7 +4234,7 @@ function CopyField({ value, label }) {
       <span style={{ fontFamily: "monospace", fontSize: 12 }}>{value}</span>
       <button onClick={copy} title={`Copiar ${label}`} style={{
         padding: "2px 8px", borderRadius: 6, fontSize: 10, fontWeight: 600,
-        cursor: "pointer", border: "1px solid #E2E8E3",
+        cursor: "pointer", border: "1px solid #E3E8E5",
         background: copied ? C.greenSoft : "#FFFFFF",
         color: copied ? C.greenStrong : C.muted,
         transition: "all 0.2s", flexShrink: 0,
@@ -4081,9 +4249,8 @@ function CopyField({ value, label }) {
 function SectionTitle({ children }) {
   return (
     <div style={{
-      fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase",
-      letterSpacing: "0.08em", marginBottom: 12, marginTop: 20,
-      paddingBottom: 6, borderBottom: `1px solid ${C.border}`,
+      ...eyebrow, marginBottom: 12, marginTop: 20,
+      paddingBottom: 8, borderBottom: `1px solid ${C.border}`,
     }}>
       {children}
     </div>
@@ -4091,15 +4258,18 @@ function SectionTitle({ children }) {
 }
 
 // ─── MINI KPI ─────────────────────────────────────────────────────────────
+// El monto va en tinta; solo una cifra negativa (rojo) se pinta. Los demás colores
+// se muestran como un punto junto a la etiqueta.
 function MiniKpi({ label, value, sub, color }) {
+  const negativo = color === ROJO || color === "#C62828";
   return (
-    <div style={{
-      background: C.card, border: "1px solid #E2E8E3", borderRadius: 16,
-      padding: "14px 16px",
-    }}>
-      <div style={{ fontSize: 11, fontWeight: 600, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>{label}</div>
-      <div style={{ fontSize: 22, fontWeight: 800, color: color || C.text, lineHeight: 1, marginBottom: 2 }}>{value}</div>
-      {sub && <div style={{ fontSize: 11, color: C.muted }}>{sub}</div>}
+    <div style={{ ...cardStyle, padding: "14px 16px", minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 500, color: C.muted, marginBottom: 8, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {color && !negativo && <span style={{ width: 7, height: 7, borderRadius: "50%", background: color, flexShrink: 0 }} />}
+        {label}
+      </div>
+      <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: negativo ? "#B42318" : C.text, lineHeight: 1.1, marginBottom: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}><MontoGrande value={value} /></div>
+      {sub && <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.4 }}>{sub}</div>}
     </div>
   );
 }
@@ -4375,39 +4545,40 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
         result.cols.filter(c => c.isMetric).forEach(c => { o[c.label] = r[c.key]; });
         return o;
       }) : null;
-  const COLORS = ["#2E7D32", "#C62828", "#1565C0", "#F59E0B", "#74B72E", "#7C3AED"];
+  // Orden fijo de colores: la métrica 1 siempre es azul, la 2 naranja, etc.
+  const COLORS = SERIES_ORDEN;
 
-  const sectionStyle = { background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 12, padding: "16px 18px", marginBottom: 12 };
-  const sectionTitle = { fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" };
-  const addBtn = { padding: "5px 12px", borderRadius: 8, fontSize: 12, fontWeight: 600, background: "#DDEEDC", color: "#0F5C2E", border: "none", cursor: "pointer", fontFamily: "inherit" };
-  const xBtn = { padding: "4px 9px", border: "none", background: "#FEE2E2", color: "#B91C1C", borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: 700 };
+  const sectionStyle = { ...cardStyle, padding: "16px 18px", marginBottom: 12 };
+  const sectionTitle = { fontSize: 14, fontWeight: 600, color: C.text, letterSpacing: "-0.01em" };
+  const addBtn = { ...btnSecundario, padding: "5px 12px", fontSize: 12.5, color: C.green, borderColor: "#B9DCC4" };
+  const xBtn = { padding: "4px 9px", border: `1px solid ${C.border}`, background: "#FFFFFF", color: C.muted, borderRadius: 6, cursor: "pointer", fontSize: 12, fontWeight: 500 };
 
   return (
     <div>
       {/* Presets */}
       <div style={sectionStyle}>
-        <div style={{ ...sectionTitle, marginBottom: 8 }}>⚡ Consultas rápidas</div>
+        <div style={{ ...sectionTitle, marginBottom: 10 }}>Consultas rápidas</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {QUERY_PRESETS.map(p => (
-            <button key={p.name} onClick={() => applyPreset(p)} style={{ padding: "7px 14px", borderRadius: 20, fontSize: 12, fontWeight: 600, background: "#F5F7F4", color: C.text, border: "1px solid #E2E8E3", cursor: "pointer", fontFamily: "inherit" }}>{p.name}</button>
+            <button key={p.name} onClick={() => applyPreset(p)} style={{ ...btnSecundario, padding: "6px 12px", fontSize: 12.5 }}>{p.name}</button>
           ))}
         </div>
       </div>
 
       {/* Source */}
       <div style={sectionStyle}>
-        <div style={{ ...sectionTitle, marginBottom: 8 }}>1. Tabla origen</div>
+        <div style={{ ...sectionTitle, marginBottom: 10 }}>1. Tabla origen</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {Object.entries(TABLE_SCHEMAS).map(([k, s]) => (
             <button key={k} onClick={() => setSource(k)} style={{
-              padding: "8px 16px", borderRadius: 10, fontSize: 13, fontWeight: 600,
-              background: source === k ? "#0F5C2E" : "#F5F7F4",
-              color: source === k ? "#FFF" : C.muted,
-              border: source === k ? "none" : "1px solid #E2E8E3", cursor: "pointer", fontFamily: "inherit",
+              padding: "7px 14px", borderRadius: 8, fontSize: 13, fontWeight: source === k ? 600 : 500,
+              background: source === k ? C.greenSoft : "#FFFFFF",
+              color: source === k ? C.greenStrong : C.text2,
+              border: `1px solid ${source === k ? "#9FCDAF" : "#D8DFDB"}`, cursor: "pointer", fontFamily: "inherit",
             }}>{s.label}</button>
           ))}
         </div>
-        <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>{sourceData.length.toLocaleString("es-MX")} registro{sourceData.length !== 1 ? "s" : ""} disponible{sourceData.length !== 1 ? "s" : ""}</div>
+        <div style={{ fontSize: 12, color: C.muted, marginTop: 10 }}>{sourceData.length.toLocaleString("es-MX")} registro{sourceData.length !== 1 ? "s" : ""} disponible{sourceData.length !== 1 ? "s" : ""}</div>
       </div>
 
       {/* Filters */}
@@ -4431,7 +4602,7 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
             ? [["between", "entre fechas"]]
             : [["contains", "contiene"], ["eq", "igual a"], ["neq", "distinto de"]];
           return (
-            <div key={idx} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center", flexWrap: "wrap", padding: 12, borderRadius: 14, background: "#F8FAF7", border: "1px solid #E2E8E3" }}>
+            <div key={idx} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center", flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#FAFBFA", border: `1px solid ${C.borderSoft}` }}>
               <div style={{ display: "grid", gap: 4, alignItems: "center" }}>
                 <button onClick={() => moveFilter(idx, -1)} disabled={idx === 0} style={{ ...xBtn, padding: "4px 8px", minWidth: 34, opacity: idx === 0 ? 0.4 : 1 }}>↑</button>
                 <button onClick={() => moveFilter(idx, 1)} disabled={idx === filters.length - 1} style={{ ...xBtn, padding: "4px 8px", minWidth: 34, opacity: idx === filters.length - 1 ? 0.4 : 1 }}>↓</button>
@@ -4450,7 +4621,7 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
               ) : (
                 <input type={isNum ? "number" : "text"} placeholder="valor" value={f.value || ""} onChange={e => setFilters(fs => fs.map((x, i) => i === idx ? { ...x, value: e.target.value } : x))} style={{ ...inputStyle, width: 180 }} />
               )}
-              <button onClick={() => setFilters(fs => fs.filter((_, i) => i !== idx))} style={{ ...xBtn, background: "#FDE8E8", borderColor: "#F5C2C2", color: "#B91C1C" }}>✕</button>
+              <button onClick={() => setFilters(fs => fs.filter((_, i) => i !== idx))} style={{ ...xBtn, color: "#B42318" }}>✕</button>
             </div>
           );
         })}
@@ -4472,7 +4643,7 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
         ) : groupBy.map((g, idx) => {
           const fd = schema.fields.find(x => x.key === g.field);
           return (
-            <div key={idx} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center", flexWrap: "wrap", padding: 12, borderRadius: 14, background: "#F8FAF7", border: "1px solid #E2E8E3" }}>
+            <div key={idx} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center", flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#FAFBFA", border: `1px solid ${C.borderSoft}` }}>
               <div style={{ display: "grid", gap: 4, alignItems: "center" }}>
                 <button onClick={() => moveGroup(idx, -1)} disabled={idx === 0} style={{ ...xBtn, padding: "4px 8px", minWidth: 34, opacity: idx === 0 ? 0.4 : 1 }}>↑</button>
                 <button onClick={() => moveGroup(idx, 1)} disabled={idx === groupBy.length - 1} style={{ ...xBtn, padding: "4px 8px", minWidth: 34, opacity: idx === groupBy.length - 1 ? 0.4 : 1 }}>↓</button>
@@ -4485,7 +4656,7 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
                   {Object.entries(DATE_GRANS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select>
               )}
-              <button onClick={() => setGroupBy(gs => gs.filter((_, i) => i !== idx))} style={{ ...xBtn, background: "#FDE8E8", borderColor: "#F5C2C2", color: "#B91C1C" }}>✕</button>
+              <button onClick={() => setGroupBy(gs => gs.filter((_, i) => i !== idx))} style={{ ...xBtn, color: "#B42318" }}>✕</button>
             </div>
           );
         })}
@@ -4504,7 +4675,7 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
           const aggDef = AGG_FUNCS[m.agg];
           const fields = aggDef?.numeric ? schema.fields.filter(f => f.type === "number") : schema.fields;
           return (
-            <div key={idx} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center", flexWrap: "wrap", padding: 12, borderRadius: 14, background: "#F8FAF7", border: "1px solid #E2E8E3" }}>
+            <div key={idx} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center", flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#FAFBFA", border: `1px solid ${C.borderSoft}` }}>
               <div style={{ display: "grid", gap: 4, alignItems: "center" }}>
                 <button onClick={() => moveMetric(idx, -1)} disabled={idx === 0} style={{ ...xBtn, padding: "4px 8px", minWidth: 34, opacity: idx === 0 ? 0.4 : 1 }}>↑</button>
                 <button onClick={() => moveMetric(idx, 1)} disabled={idx === metrics.length - 1} style={{ ...xBtn, padding: "4px 8px", minWidth: 34, opacity: idx === metrics.length - 1 ? 0.4 : 1 }}>↓</button>
@@ -4521,28 +4692,26 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
                   </select>
                 </>
               )}
-              {metrics.length > 1 && <button onClick={() => setMetrics(ms => ms.filter((_, i) => i !== idx))} style={{ ...xBtn, background: "#FDE8E8", borderColor: "#F5C2C2", color: "#B91C1C" }}>✕</button>}
+              {metrics.length > 1 && <button onClick={() => setMetrics(ms => ms.filter((_, i) => i !== idx))} style={{ ...xBtn, color: "#B42318" }}>✕</button>}
             </div>
           );
         })}
       </div>
 
       {/* Results */}
-      <div style={{ background: "linear-gradient(180deg, #FFFFFF 0%, #FAFBFA 100%)", border: "2px solid #0F5C2E", borderRadius: 16, padding: "clamp(14px, 2.5vw, 22px)", marginBottom: 14, boxShadow: "0 4px 18px rgba(15,92,46,0.08)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
+      <div style={{ ...cardStyle, borderTop: `3px solid ${C.green}`, padding: "clamp(14px, 2.5vw, 22px)", marginBottom: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#0F5C2E", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: 4 }}>Resultados en tiempo real</div>
-            <div style={{ fontSize: "clamp(16px, 2vw, 18px)", fontWeight: 800, color: "#132019" }}>📊 {result.rows.length} fila{result.rows.length !== 1 ? "s" : ""} · {result.total.toLocaleString("es-MX")} registro{result.total !== 1 ? "s" : ""} antes de agrupar</div>
+            <div style={{ ...eyebrow, color: C.green, marginBottom: 4 }}>Resultados en tiempo real</div>
+            <div style={{ fontSize: "clamp(16px, 2vw, 18px)", fontWeight: 600, letterSpacing: "-0.015em", color: C.text }}>{result.rows.length} fila{result.rows.length !== 1 ? "s" : ""} <span style={{ color: C.muted, fontWeight: 400 }}>· {result.total.toLocaleString("es-MX")} registro{result.total !== 1 ? "s" : ""} antes de agrupar</span></div>
           </div>
           {result.rows.length > 0 && (
-            <div style={{ display: "flex", gap: 6 }}>
-              {chartData && (
-                <div style={{ display: "flex", border: "1px solid #E2E8E3", borderRadius: 8, overflow: "hidden" }}>
-                  <button onClick={() => setChartType("bar")}  style={{ padding: "7px 12px", border: "none", background: chartType === "bar" ? "#0F5C2E" : "#FFF", color: chartType === "bar" ? "#FFF" : C.muted, cursor: "pointer", fontSize: 12, fontWeight: 600 }}>Barras</button>
-                  <button onClick={() => setChartType("line")} style={{ padding: "7px 12px", border: "none", background: chartType === "line" ? "#0F5C2E" : "#FFF", color: chartType === "line" ? "#FFF" : C.muted, cursor: "pointer", fontSize: 12, fontWeight: 600 }}>Líneas</button>
-                </div>
-              )}
-              <button onClick={exportCSV} style={{ padding: "8px 14px", borderRadius: 10, fontSize: 12, fontWeight: 700, background: "#0F5C2E", color: "#FFF", border: "none", cursor: "pointer", fontFamily: "inherit" }}>⬇ Exportar CSV</button>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+              {chartData && <Segmentos opciones={[["bar", "Barras"], ["line", "Líneas"]]} valor={chartType} onChange={setChartType} />}
+              <button onClick={exportCSV} style={btnPrimario}>
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 2v8M4.5 7 8 10.5 11.5 7M2.5 13.5h11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                Exportar CSV
+              </button>
             </div>
           )}
         </div>
@@ -4553,16 +4722,16 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
           </div>
         ) : (
           <>
-            <div style={{ overflowX: "auto", border: "1px solid #E2E8E3", borderRadius: 10, background: "#FFF" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 360 }}>
+            <div style={{ overflowX: "auto", border: `1px solid ${C.border}`, borderRadius: 10, background: "#FFF" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 360 }}>
                 <thead>
-                  <tr style={{ background: "#F5F7F4" }}>
+                  <tr style={{ background: C.head }}>
                     {result.cols.map((c, i) => {
                       const midx = i - result.groupCount;
                       const isSorted = c.isMetric && sortIdx === midx;
                       return (
                         <th key={c.key} onClick={c.isMetric ? () => { if (sortIdx === midx) setSortDir(d => d === "desc" ? "asc" : "desc"); else { setSortIdx(midx); setSortDir("desc"); } } : undefined}
-                          style={{ padding: "10px 14px", fontSize: 11, fontWeight: 700, color: "#3a4a40", textAlign: c.isMetric ? "right" : "left", borderBottom: "1px solid #E2E8E3", cursor: c.isMetric ? "pointer" : "default", whiteSpace: "nowrap", userSelect: "none" }}>
+                          style={{ padding: "10px 14px", fontSize: 12, fontWeight: isSorted ? 600 : 500, color: isSorted ? C.text : C.muted, textAlign: c.isMetric ? "right" : "left", borderBottom: `1px solid ${C.border}`, cursor: c.isMetric ? "pointer" : "default", whiteSpace: "nowrap", userSelect: "none" }}>
                           {c.label} {isSorted && (sortDir === "desc" ? "↓" : "↑")}
                         </th>
                       );
@@ -4571,14 +4740,14 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
                 </thead>
                 <tbody>
                   {result.rows.map((r, ri) => (
-                    <tr key={ri} style={{ background: ri % 2 ? "#FAFBFA" : "#FFF" }}>
+                    <tr key={ri} style={{ background: "#FFF" }}>
                       {result.cols.map(c => {
                         const v = r[c.key];
                         const display = c.isMetric
                           ? (c.money ? fmt(v) : (typeof v === "number" ? v.toLocaleString("es-MX", { maximumFractionDigits: 2 }) : v))
                           : v;
                         return (
-                          <td key={c.key} style={{ padding: "9px 14px", textAlign: c.isMetric ? "right" : "left", borderBottom: "1px solid #F0F2F0", fontWeight: c.isMetric ? 600 : 400, color: c.isMetric ? "#132019" : "#3a4a40", whiteSpace: "nowrap" }}>{display}</td>
+                          <td key={c.key} style={{ padding: "10px 14px", textAlign: c.isMetric ? "right" : "left", borderBottom: `1px solid ${C.borderSoft}`, fontWeight: c.isMetric ? 500 : 400, color: c.isMetric ? C.text : C.text2, whiteSpace: "nowrap" }}>{display}</td>
                         );
                       })}
                     </tr>
@@ -4587,39 +4756,51 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
               </table>
             </div>
 
-            {chartData && (
-              <div style={{ marginTop: 16, height: 320, background: "#FFF", border: "1px solid #E2E8E3", borderRadius: 10, padding: 8 }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  {chartType === "bar" ? (
-                    <BarChart data={chartData} margin={{ top: 16, right: 16, left: 0, bottom: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#F0F2F0" vertical={false} />
-                      <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#6B7A72" }} />
-                      <YAxis tick={{ fontSize: 10, fill: "#6B7A72" }} width={70} tickFormatter={(v) => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)} />
-                      <Tooltip />
-                      <Legend wrapperStyle={{ fontSize: 11 }} />
-                      {result.cols.filter(c => c.isMetric).map((c, i) => (
-                        <Bar key={c.key} dataKey={c.label} fill={COLORS[i % COLORS.length]} isAnimationActive={false} />
-                      ))}
-                    </BarChart>
-                  ) : (
-                    <ComposedChart data={chartData} margin={{ top: 16, right: 16, left: 0, bottom: 8 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#F0F2F0" vertical={false} />
-                      <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#6B7A72" }} />
-                      <YAxis tick={{ fontSize: 10, fill: "#6B7A72" }} width={70} tickFormatter={(v) => v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)} />
-                      <Tooltip />
-                      <Legend wrapperStyle={{ fontSize: 11 }} />
-                      {result.cols.filter(c => c.isMetric).map((c, i) => (
-                        <Line key={c.key} type="monotone" dataKey={c.label} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
-                      ))}
-                    </ComposedChart>
-                  )}
-                </ResponsiveContainer>
-              </div>
-            )}
+            {chartData && (() => {
+              const metricas = result.cols.filter(c => c.isMetric);
+              const esDinero = Object.fromEntries(metricas.map(c => [c.label, !!c.money]));
+              const compacto = (v) => { const a = Math.abs(v), s = v < 0 ? "−" : ""; return a >= 1e6 ? `${s}${(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${s}${Math.round(a / 1e3)}k` : `${s}${Math.round(a * 100) / 100}`; };
+              const fmtValor = (v, nombre) => esDinero[nombre] ? fmt(v) : (typeof v === "number" ? v.toLocaleString("es-MX", { maximumFractionDigits: 2 }) : v);
+              const tooltip = (
+                <Tooltip cursor={chartType === "bar" ? { fill: "rgba(17,26,21,0.04)" } : { stroke: "#B8C1BC", strokeWidth: 1 }}
+                  contentStyle={{ ...cajaTooltip, padding: "10px 12px" }} labelStyle={{ fontWeight: 600, color: C.text, marginBottom: 4 }}
+                  itemStyle={{ padding: "1px 0", color: C.text }} formatter={(v, nombre) => [fmtValor(v, nombre), nombre]} />
+              );
+              return (
+                <div style={{ marginTop: 16, background: "#FFF", border: `1px solid ${C.border}`, borderRadius: 10, padding: "14px 12px 8px" }}>
+                  <div style={{ padding: "0 4px 10px" }}>
+                    <Leyenda items={metricas.map((c, i) => ({ color: COLORS[i % COLORS.length], label: c.label, forma: chartType === "bar" ? "barra" : "linea" }))} />
+                  </div>
+                  <ResponsiveContainer width="100%" height={300}>
+                    {chartType === "bar" ? (
+                      <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 4 }} barGap={3} barCategoryGap="24%">
+                        <CartesianGrid {...CUADRICULA} />
+                        <XAxis dataKey="name" {...EJE_X} />
+                        <YAxis {...EJE_Y} width={62} tickFormatter={compacto} />
+                        {tooltip}
+                        {metricas.map((c, i) => (
+                          <Bar key={c.key} dataKey={c.label} fill={COLORS[i % COLORS.length]} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+                        ))}
+                      </BarChart>
+                    ) : (
+                      <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 4 }}>
+                        <CartesianGrid {...CUADRICULA} />
+                        <XAxis dataKey="name" {...EJE_X} />
+                        <YAxis {...EJE_Y} width={62} tickFormatter={compacto} />
+                        {tooltip}
+                        {metricas.map((c, i) => (
+                          <Line key={c.key} type="monotone" dataKey={c.label} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={{ r: 4, fill: COLORS[i % COLORS.length], stroke: "#FFFFFF", strokeWidth: 2 }} activeDot={{ r: 5, stroke: "#FFFFFF", strokeWidth: 2 }} isAnimationActive={false} />
+                        ))}
+                      </ComposedChart>
+                    )}
+                  </ResponsiveContainer>
+                </div>
+              );
+            })()}
 
             {result.rows.length === limit && (
               <div style={{ marginTop: 10, fontSize: 11, color: C.muted, textAlign: "center" }}>
-                Mostrando primeras {limit} filas. <button onClick={() => setLimit(l => l + 200)} style={{ background: "none", border: "none", color: "#0F5C2E", fontWeight: 700, cursor: "pointer", fontSize: 11 }}>Mostrar más</button>
+                Mostrando primeras {limit} filas. <button onClick={() => setLimit(l => l + 200)} style={{ background: "none", border: "none", color: C.green, fontWeight: 600, cursor: "pointer", fontSize: 12 }}>Mostrar más</button>
               </div>
             )}
           </>
@@ -4631,9 +4812,9 @@ function ModConsultas({ ingresos, gastos, rutas, operadores, unidades, clientes 
 
 // ─── MÓDULO DASHBOARD ─────────────────────────────────────────────────────
 const NIVEL_ALERTA = {
-  critica: { icono: "⛔", bg: "#FEF2F2", borde: "#FECACA", texto: "#B91C1C" },
-  aviso:   { icono: "⚠️", bg: "#FFFBEB", borde: "#FDE68A", texto: "#92400E" },
-  info:    { icono: "ℹ️", bg: "#F5F7F4", borde: "#E2E8E3", texto: "#132019" },
+  critica: { bg: "#FEF6F5", borde: "#F7D4D0", texto: "#A3271F", punto: TONOS.critico.dot },
+  aviso:   { bg: "#FFFAF0", borde: "#F3E1BC", texto: "#8A4A0B", punto: TONOS.aviso.dot },
+  info:    { bg: "#F7F9F8", borde: "#E3E8E5", texto: "#111A15", punto: TONOS.info.dot },
 };
 
 function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes, prestamos, estado: estadoD, flujo: flujoD, alertas: alertasD, irA, desde, hasta }) {
@@ -4675,7 +4856,6 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
   // Gastos por tipo
   const gasXTipo    = gas.reduce((acc, r) => { const t = r.tipo_gasto || "Sin tipo"; acc[t] = (acc[t] || 0) + parseFloat(r.monto || 0); return acc; }, {});
   const gasXTipoArr = Object.entries(gasXTipo).sort((a, b) => b[1] - a[1]);
-  const DIST_COLORS = ["#2E7D32", "#69A96D", "#74B72E", "#0F5C2E", "#AACFAA", "#D5E8D4", "#C62828"];
 
   // Rutas por tipo unidad
   const rutXTipo = rut.reduce((acc, r) => {
@@ -4705,38 +4885,21 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
     }, {})
   ).sort((a, b) => b[1].rutas - a[1].rutas).slice(0, 5);
 
+  // Colores validados para daltonismo en conjunto (azul, naranja, aqua)
   const totalsSummaryData = [
-    { label: "Gastos", value: totalGas, color: "#C62828" },
-    { label: "Cobrado sin IVA", value: totalSinIvaPag, color: "#2E7D32" },
-    { label: "Fletes sin IVA", value: totalFlete, color: "#1565C0" },
+    { label: "Fletes sin IVA", value: totalFlete, color: SERIE.azul },
+    { label: "Cobrado sin IVA", value: totalSinIvaPag, color: SERIE.aqua },
+    { label: "Gastos", value: totalGas, color: SERIE.naranja },
   ];
-
-  const SummaryTotalsChart = ({ data }) => {
-    const max = Math.max(...data.map(d => d.value), 1);
-    const H = 120; const bw = 44; const gap = 24;
-    return (
-      <svg width={data.length * (bw + gap) + 20} height={H + 56} style={{ display: "block", overflow: "visible" }}>
-        {data.map((d, i) => {
-          const h = Math.max(4, (d.value / max) * H);
-          const x = i * (bw + gap) + 10;
-          return (
-            <g key={d.label}>
-              <rect x={x} y={H - h} width={bw} height={h} fill={d.color} rx={10} />
-              <text x={x + bw / 2} y={H - h - 8} textAnchor="middle" fontSize={10} fill="#132019" fontWeight={700}>{fmt(d.value)}</text>
-              <text x={x + bw / 2} y={H + 20} textAnchor="middle" fontSize={11} fill="#6B7A72" fontWeight={500}>{d.label}</text>
-            </g>
-          );
-        })}
-        <line x1={0} y1={H} x2={data.length * (bw + gap) + 10} y2={H} stroke="#E2E8E3" strokeWidth={1} />
-      </svg>
-    );
-  };
 
   const fmtM = (n) => {
     if (n >= 1000000) return "$" + (n / 1000000).toFixed(1) + "M";
     if (n >= 1000)    return "$" + (n / 1000).toFixed(0) + "k";
     return fmt(n);
   };
+  // Igual que fmt / fmtM pero con el signo menos antes del $ (−$12k en vez de $-12,000.00)
+  const fmtSigno  = (n) => (n < 0 ? "−" : "") + fmt(Math.abs(n));
+  const fmtSignoM = (n) => (n < 0 ? "−" : "") + fmtM(Math.abs(n));
 
   const periodoLabel = desde || hasta ? `${desde || "inicio"} → ${hasta || "hoy"}` : "Todo el período";
 
@@ -4799,7 +4962,7 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
     });
 
     if (realBuckets.size === 0) {
-      return <div style={{ padding: 20, textAlign: "center", color: "#6B7A72", fontSize: 13 }}>Sin datos suficientes para proyectar el flujo de caja.</div>;
+      return <div style={{ padding: 20, textAlign: "center", color: "#66736C", fontSize: 13 }}>Sin datos suficientes para proyectar el flujo de caja.</div>;
     }
 
     // ── 2.1 Préstamos registrados ──
@@ -4903,7 +5066,7 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
       winEnd = fmtDate(e);
     }
     const series = seriesAll.filter(s => s.fecha >= winStart && s.fecha <= winEnd);
-    if (series.length === 0) return <div style={{ padding: 20, textAlign: "center", color: "#6B7A72" }}>Sin datos en la ventana.</div>;
+    if (series.length === 0) return <div style={{ padding: 20, textAlign: "center", color: "#66736C" }}>Sin datos en la ventana.</div>;
 
     // ── 9. Datos preparados para Recharts ──
     let boundaryIdx = -1;
@@ -4930,13 +5093,15 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
 
     const xTickFormatter = (v) => {
       if (!v) return "";
-      const [yy, mm, dd] = v.split("-");
+      const [, mm, dd] = v.split("-");
       const meses = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
-      return `${parseInt(dd)}-${meses[parseInt(mm)-1]}`;
+      return `${parseInt(dd)} ${meses[parseInt(mm)-1]}`;
     };
 
     const todayInRange = todayStr >= series[0].fecha && todayStr <= series[series.length - 1].fecha;
     const peInRange = breakEven && breakEven >= series[0].fecha && breakEven <= series[series.length - 1].fecha;
+
+    const COLOR_ING_ACUM = SERIE.azul, COLOR_GAS_ACUM = SERIE.naranja, COLOR_SALDO = C.text;
 
     const CashflowTooltip = ({ active, payload }) => {
       if (!active || !payload || !payload.length) return null;
@@ -4946,83 +5111,82 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
       const cumOut = d.cumOutReal ?? d.cumOutProj ?? 0;
       const isFuture = d.fecha > todayStr;
       return (
-        <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 10, padding: "10px 14px", boxShadow: "0 4px 14px rgba(0,0,0,0.1)", fontSize: 12, minWidth: 220 }}>
-          <div style={{ fontWeight: 700, color: "#132019", marginBottom: 6, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <span>{fmtDateShort(d.fecha)}</span>
-            {isFuture && <span style={{ background: "#F5F7F4", color: "#6B7A72", padding: "1px 7px", borderRadius: 10, fontSize: 10, fontWeight: 600 }}>proyectado</span>}
+        <div style={{ ...cajaTooltip, display: "grid", gap: 5, minWidth: 236 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, paddingBottom: 6, marginBottom: 2, borderBottom: `1px solid ${C.borderSoft}` }}>
+            <span style={{ fontWeight: 600 }}>{fmtDateShort(d.fecha)}</span>
+            {isFuture && <span style={{ fontSize: 11, fontWeight: 500, padding: "1px 7px", borderRadius: 999, background: TONOS.neutro.bg, color: TONOS.neutro.color }}>Proyectado</span>}
           </div>
           {(d.diaIn > 0 || d.diaOut > 0) && (
-            <div style={{ display: "grid", gap: 2, paddingBottom: 6, borderBottom: "1px solid #F0F2F0", marginBottom: 6 }}>
-              {d.diaIn > 0  && <div><span style={{ color: "#0F5C2E" }}>↑ Cobro:</span> <strong>{fmt(d.diaIn)}</strong></div>}
-              {d.diaOut > 0 && <div><span style={{ color: "#791F1F" }}>↓ Pago:</span> <strong>{fmt(d.diaOut)}</strong></div>}
+            <div style={{ display: "grid", gap: 3, paddingBottom: 6, marginBottom: 2, borderBottom: `1px solid ${C.borderSoft}` }}>
+              {d.diaIn > 0  && <FilaTooltip label="Cobro del día" valor={`+${fmt(d.diaIn)}`} />}
+              {d.diaOut > 0 && <FilaTooltip label="Pago del día" valor={`−${fmt(d.diaOut)}`} />}
             </div>
           )}
-          <div style={{ display: "grid", gap: 2 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#6B7A72" }}>Ingresos acum.</span><strong style={{ color: "#0F5C2E" }}>{fmt(cumIn)}</strong></div>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: "#6B7A72" }}>Gastos acum.</span><strong style={{ color: "#791F1F" }}>{fmt(cumOut)}</strong></div>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, paddingTop: 4, borderTop: "1px solid #F0F2F0" }}><span style={{ color: "#3a4a40", fontWeight: 600 }}>Saldo</span><strong style={{ color: d.saldo >= 0 ? "#2E7D32" : "#C62828" }}>{fmt(d.saldo)}</strong></div>
-          </div>
+          <FilaTooltip color={COLOR_ING_ACUM} forma="linea" label="Ingresos acumulados" valor={fmt(cumIn)} />
+          <FilaTooltip color={COLOR_GAS_ACUM} forma="linea" label="Gastos acumulados" valor={fmt(cumOut)} />
+          <FilaTooltip color={COLOR_SALDO} forma="linea" label="Saldo" valor={fmtSigno(d.saldo)} colorValor={d.saldo < 0 ? "#B42318" : undefined} fuerte />
         </div>
       );
     };
 
+    const modelo = enEquilibrio ? { nivel: "bien", bg: "#F5FAF7", borde: "#CFE6D6" }
+      : sostenible ? { nivel: "aviso", bg: "#FFFBF3", borde: "#F3E1BC" }
+      : { nivel: "critica", bg: "#FEF7F6", borde: "#F7D4D0" };
+    const tile = { ...cardStyle, boxShadow: "none", padding: "14px 16px", minWidth: 0 };
+    const tileLabel = { fontSize: 12.5, fontWeight: 500, color: C.muted, marginBottom: 6 };
+    const tileValor = { fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: C.text, lineHeight: 1.15 };
+    const tileSub = { fontSize: 12, color: C.muted, marginTop: 4 };
+
+    // Comparativo: cuánto de lo operado ya se cobró y cuánto cubre lo cobrado de los gastos
+    const maxComp = Math.max(...totalsSummaryData.map(d => d.value), 1);
+    const pctCobrado = totalFlete > 0 ? totalSinIvaPag / totalFlete : null;
+    const cobertura = totalGas > 0 ? totalSinIvaPag / totalGas : null;
+
     return (
       <div>
         {/* ── Panel de modelo de proyección ── */}
-        <div style={{
-          background: enEquilibrio ? "linear-gradient(135deg, #F0FAF0 0%, #E8F5E8 100%)"
-            : sostenible ? "linear-gradient(135deg, #FFF8E6 0%, #FEF2D6 100%)"
-            : "linear-gradient(135deg, #FEF2F2 0%, #FEE7E7 100%)",
-          border: `1px solid ${enEquilibrio ? "#AACFAA" : sostenible ? "#FCD68A" : "#FECACA"}`,
-          borderRadius: 16, padding: "16px 20px", marginBottom: 16,
-        }}>
+        <div style={{ background: modelo.bg, border: `1px solid ${modelo.borde}`, borderRadius: 12, padding: "16px 18px", marginBottom: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "stretch", flexWrap: "wrap", gap: 16 }}>
-            <div style={{ flex: "1 1 360px", minWidth: 0 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 18 }}>{enEquilibrio ? "✅" : sostenible ? "📈" : "⚠️"}</span>
-                <span style={{ fontSize: 13, fontWeight: 700, color: "#132019" }}>Modelo de proyección — run-rate de los últimos {spanDays} días</span>
-                <div style={{ display: "flex", gap: 3, marginLeft: 4 }}>
-                  {[15, 30, 60, 90].map(d => (
-                    <button key={d} onClick={() => setCashflowLookback(d)} style={{
-                      padding: "2px 9px", fontSize: 11, fontWeight: 700,
-                      background: cashflowLookback === d ? "#0F5C2E" : "#FFFFFF",
-                      color: cashflowLookback === d ? "#FFFFFF" : "#6B7A72",
-                      border: "1px solid #DDEEDC", borderRadius: 6, cursor: "pointer", fontFamily: "inherit",
-                    }}>{d}d</button>
-                  ))}
-                </div>
+            <div style={{ flex: "1 1 380px", minWidth: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
+                <IconoEstado nivel={modelo.nivel} size={20} />
+                <span style={{ fontSize: 14, fontWeight: 600, color: C.text }}>Modelo de proyección</span>
+                <span style={{ fontSize: 12.5, color: C.muted }}>ritmo de los últimos {spanDays} días</span>
+                <span style={{ marginLeft: "auto" }}>
+                  <Segmentos chico opciones={[15, 30, 60, 90].map(d => [d, `${d} días`])} valor={cashflowLookback} onChange={setCashflowLookback} />
+                </span>
               </div>
-              <div style={{ fontSize: 12, color: "#3a4a40", lineHeight: 1.6 }}>
-                Fletes promedio: <strong style={{ color: "#0F5C2E" }}>{fmtM(avgMonthlyFlete)}/mes</strong> · Gastos promedio: <strong style={{ color: "#791F1F" }}>{fmtM(avgMonthlyGasto)}/mes</strong>
-                <br />
+              <div style={{ display: "flex", gap: "8px 24px", flexWrap: "wrap", fontSize: 13, color: C.text2 }}>
+                <span><span style={{ color: C.muted }}>Fletes promedio</span> <strong style={{ fontWeight: 600, color: C.text }}>{fmtM(avgMonthlyFlete)}/mes</strong></span>
+                <span><span style={{ color: C.muted }}>Gastos promedio</span> <strong style={{ fontWeight: 600, color: C.text }}>{fmtM(avgMonthlyGasto)}/mes</strong></span>
                 {sostenible ? (
-                  <>Resultado neto mensual: <strong style={{ color: "#0F5C2E", fontSize: 14 }}>+{fmtM(avgMonthlyNeto)}</strong> <span style={{ color: "#6B7A72" }}>— saldo crece a este ritmo</span></>
+                  <span><span style={{ color: C.muted }}>Resultado neto</span> <strong style={{ fontWeight: 600, color: C.greenStrong }}>+{fmtM(avgMonthlyNeto)}/mes</strong> <span style={{ color: C.muted }}>· el saldo crece a este ritmo</span></span>
                 ) : (
-                  <>Quemando <strong style={{ color: "#C62828", fontSize: 14 }}>{fmtM(Math.abs(avgMonthlyNeto))}/mes</strong> <span style={{ color: "#6B7A72" }}>— gastos &gt; ingresos, hay que ajustar tarifas o reducir costos</span></>
+                  <span><span style={{ color: C.muted }}>Quemando</span> <strong style={{ fontWeight: 600, color: "#B42318" }}>{fmtM(Math.abs(avgMonthlyNeto))}/mes</strong> <span style={{ color: C.muted }}>· gastos mayores que ingresos: ajustar tarifas o reducir costos</span></span>
                 )}
               </div>
             </div>
-            <div style={{ flex: "0 0 auto", textAlign: "right", borderLeft: "1px solid rgba(0,0,0,0.08)", paddingLeft: 20, minWidth: 220 }}>
+            <div style={{ flex: "0 0 auto", textAlign: "right", borderLeft: `1px solid ${modelo.borde}`, paddingLeft: 20, minWidth: 220, display: "flex", flexDirection: "column", justifyContent: "center" }}>
               {enEquilibrio ? (
                 <>
-                  <div style={{ fontSize: 11, color: "#6B7A72", marginBottom: 2 }}>Estado actual</div>
-                  <div style={{ fontSize: 22, fontWeight: 800, color: "#0F5C2E", lineHeight: 1.1 }}>✅ En equilibrio</div>
-                  <div style={{ fontSize: 12, color: "#3a4a40", marginTop: 4, fontWeight: 600 }}>Saldo positivo de {fmtM(saldoHoy)}</div>
+                  <div style={{ fontSize: 12, color: C.muted, marginBottom: 3 }}>Estado actual</div>
+                  <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: C.greenStrong, lineHeight: 1.15 }}>En equilibrio</div>
+                  <div style={{ fontSize: 12.5, color: C.text2, marginTop: 4 }}>Saldo positivo de {fmtM(saldoHoy)}</div>
                 </>
               ) : breakEven ? (
                 <>
-                  <div style={{ fontSize: 11, color: "#6B7A72", marginBottom: 2 }}>
-                    Próximo equilibrio {peTipo === "comprometido" ? "(pipeline real)" : "(proyección run-rate)"}
+                  <div style={{ fontSize: 12, color: C.muted, marginBottom: 3 }}>
+                    Próximo equilibrio {peTipo === "comprometido" ? "(pipeline real)" : "(proyección)"}
                   </div>
-                  <div style={{ fontSize: 22, fontWeight: 800, color: "#0F5C2E", lineHeight: 1.1 }}>{fmtDateShort(breakEven)}</div>
-                  <div style={{ fontSize: 12, color: "#3a4a40", marginTop: 4, fontWeight: 600 }}>en {daysToPE} día{daysToPE === 1 ? "" : "s"}</div>
+                  <div style={{ fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em", color: C.text, lineHeight: 1.15 }}>{fmtDateShort(breakEven)}</div>
+                  <div style={{ fontSize: 12.5, color: C.text2, marginTop: 4 }}>en {daysToPE} día{daysToPE === 1 ? "" : "s"}</div>
                 </>
               ) : (
                 <>
-                  <div style={{ fontSize: 11, color: "#6B7A72", marginBottom: 2 }}>Próximo equilibrio</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: "#C62828", lineHeight: 1.1 }}>No alcanzable</div>
-                  <div style={{ fontSize: 11, color: "#791F1F", marginTop: 4 }}>
-                    {sostenible ? "más allá de 18 meses con run-rate actual" : "operación insostenible al ritmo actual"}
+                  <div style={{ fontSize: 12, color: C.muted, marginBottom: 3 }}>Próximo equilibrio</div>
+                  <div style={{ fontSize: 20, fontWeight: 600, color: "#B42318", lineHeight: 1.15 }}>No alcanzable</div>
+                  <div style={{ fontSize: 12, color: "#A3271F", marginTop: 4 }}>
+                    {sostenible ? "más allá de 18 meses al ritmo actual" : "operación insostenible al ritmo actual"}
                   </div>
                 </>
               )}
@@ -5031,96 +5195,116 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
         </div>
 
         {/* ── KPIs ── */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10, marginBottom: 16 }}>
-          <div style={{ background: saldoHoy >= 0 ? "#F0FAF0" : "#FEF2F2", borderRadius: 12, padding: "12px 14px", border: `1px solid ${saldoHoy >= 0 ? "#DDEEDC" : "#FECACA"}` }}>
-            <div style={{ fontSize: 11, color: "#6B7A72" }}>Saldo acumulado a hoy</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: saldoHoy >= 0 ? "#2E7D32" : "#C62828", marginTop: 2 }}>{fmtM(saldoHoy)}</div>
-            <div style={{ fontSize: 10, color: "#6B7A72", marginTop: 2 }}>Ingresos cobrados − gastos pagados</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginBottom: 16 }}>
+          <div style={tile}>
+            <div style={tileLabel}>Saldo acumulado a hoy</div>
+            <div style={{ ...tileValor, color: saldoHoy >= 0 ? C.text : "#B42318" }}>{fmtSignoM(saldoHoy)}</div>
+            <div style={tileSub}>Ingresos cobrados − gastos pagados</div>
           </div>
-          <div style={{ background: "#F5F7F4", borderRadius: 12, padding: "12px 14px", border: "1px solid #E2E8E3" }}>
-            <div style={{ fontSize: 11, color: "#6B7A72" }}>Próximo cobro</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: "#132019", marginTop: 2 }}>{proxIngreso ? fmtM(proxIngreso.monto) : "—"}</div>
-            <div style={{ fontSize: 10, color: "#6B7A72", marginTop: 2 }}>{proxIngreso ? fmtDateShort(proxIngreso.fecha) : "sin pendientes"}</div>
+          <div style={tile}>
+            <div style={tileLabel}>Próximo cobro</div>
+            <div style={tileValor}>{proxIngreso ? fmtM(proxIngreso.monto) : "—"}</div>
+            <div style={tileSub}>{proxIngreso ? fmtDateShort(proxIngreso.fecha) : "sin pendientes"}</div>
           </div>
-          <div style={{ background: "#F5F7F4", borderRadius: 12, padding: "12px 14px", border: "1px solid #E2E8E3" }}>
-            <div style={{ fontSize: 11, color: "#6B7A72" }}>Por cobrar (pipeline real)</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: "#1565C0", marginTop: 2 }}>{fmtM(porCobrar)}</div>
-            <div style={{ fontSize: 10, color: "#6B7A72", marginTop: 2 }}>fletes ya hechos sin cobrar</div>
+          <div style={tile}>
+            <div style={tileLabel}>Por cobrar (pipeline real)</div>
+            <div style={tileValor}>{fmtM(porCobrar)}</div>
+            <div style={tileSub}>fletes ya hechos sin cobrar</div>
           </div>
           {(prestamos || []).filter(p => p.estatus === "Activo").map(p => (
-            <div key={p.id} style={{ background: "#FFFFFF", borderRadius: 12, padding: "12px 14px", border: "1px solid #E2E8E3" }}>
-              <div style={{ fontSize: 11, color: "#6B7A72" }}>Préstamo — {p.concepto || "Sin concepto"}</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: "#1565C0", marginTop: 2 }}>+{fmtM(p.monto_recibido)}</div>
-              <div style={{ fontSize: 10, color: "#6B7A72", marginTop: 2 }}>Recibido {p.fecha_recepcion ? fmtDateShort(p.fecha_recepcion) : "—"}</div>
-              {p.fecha_pago && <div style={{ fontSize: 10, color: "#B91C1C", marginTop: 4 }}>Pago {fmtM(p.monto_pago)} el {fmtDateShort(p.fecha_pago)}</div>}
+            <div key={p.id} style={tile}>
+              <div style={{ ...tileLabel, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Préstamo · {p.concepto || "Sin concepto"}</div>
+              <div style={tileValor}>+{fmtM(p.monto_recibido)}</div>
+              <div style={tileSub}>Recibido {p.fecha_recepcion ? fmtDateShort(p.fecha_recepcion) : "—"}</div>
+              {p.fecha_pago && <div style={{ fontSize: 12, color: "#A3271F", marginTop: 4 }}>Pago de {fmtM(p.monto_pago)} el {fmtDateShort(p.fecha_pago)}</div>}
             </div>
           ))}
         </div>
 
-        <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 16, padding: 16, marginBottom: 16 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+        {/* ── Comparativo clave ── */}
+        <div style={{ ...cardStyle, boxShadow: "none", padding: "16px 18px", marginBottom: 20 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: "#132019" }}>Comparativo clave</div>
-              <div style={{ fontSize: 12, color: "#6B7A72", marginTop: 4 }}>Gastos · Cobrado sin IVA · Fletes sin IVA</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>Comparativo clave</div>
+              <div style={{ fontSize: 12.5, color: C.muted, marginTop: 3 }}>Lo operado (fletes), lo que ya entró (cobrado) y lo que salió (gastos), sin IVA</div>
             </div>
-            <div style={{ fontSize: 11, color: "#6B7A72" }}>{periodoLabel}</div>
+            <span style={{ fontSize: 12, color: C.muted, padding: "3px 9px", borderRadius: 999, background: "#F3F5F4", border: `1px solid ${C.border}` }}>{periodoLabel}</span>
           </div>
-          <div style={{ overflowX: "auto" }}>
-            <SummaryTotalsChart data={totalsSummaryData} />
+          <div style={{ display: "grid", gap: 14 }}>
+            {totalsSummaryData.map(d => (
+              <div key={d.label}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 6 }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: C.text }}>
+                    <Muestra color={d.color} />{d.label}
+                  </span>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: C.text, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fmt(d.value)}</span>
+                </div>
+                <div style={{ height: 10, borderRadius: 4, background: "#F1F3F2", overflow: "hidden" }}>
+                  <div style={{ height: "100%", width: `${Math.max(1, (d.value / maxComp) * 100)}%`, background: d.color, borderRadius: "0 4px 4px 0" }} />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginTop: 16, paddingTop: 14, borderTop: `1px solid ${C.borderSoft}` }}>
+            <div>
+              <div style={{ fontSize: 12, color: C.muted }}>Cobrado de lo operado</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: C.text, marginTop: 2 }}>{pctTxt(pctCobrado)}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: C.muted }}>Lo cobrado cubre los gastos</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: cobertura != null && cobertura < 1 ? "#B42318" : C.text, marginTop: 2 }}>{cobertura == null ? "—" : `${cobertura.toFixed(2)} veces`}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: C.muted }}>Cobrado − gastos</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: totalSinIvaPag - totalGas < 0 ? "#B42318" : C.text, marginTop: 2 }}>{fmtSigno(totalSinIvaPag - totalGas)}</div>
+            </div>
           </div>
         </div>
 
         {/* ── Leyenda ── */}
-        <div style={{ display: "flex", gap: 16, marginBottom: 10, flexWrap: "wrap", alignItems: "center" }}>
-          {[
-            { c: "#2E7D32", l: "Ingresos acumulados" },
-            { c: "#C62828", l: "Gastos acumulados" },
-            { c: "#1565C0", l: "Saldo (Ing − Gas)" },
-          ].map(it => (
-            <div key={it.l} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
-              <span style={{ width: 16, height: 3, background: it.c, display: "inline-block", borderRadius: 2 }} />
-              <span style={{ color: "#3a4a40" }}>{it.l}</span>
-            </div>
-          ))}
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#6B7A72", marginLeft: "auto" }}>
-            <span style={{ width: 18, height: 2, background: "#1565C0", display: "inline-block", borderRadius: 2 }} />
-            <span>Real / pipeline</span>
-            <span style={{ display: "inline-block", marginLeft: 8, width: 18, height: 0, borderTop: "2px dashed #1565C0" }} />
-            <span>Proyección run-rate</span>
+        <div style={{ display: "flex", gap: 12, marginBottom: 6, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+          <Leyenda items={[
+            { color: COLOR_ING_ACUM, label: "Ingresos acumulados", forma: "linea" },
+            { color: COLOR_GAS_ACUM, label: "Gastos acumulados", forma: "linea" },
+            { color: COLOR_SALDO, label: "Saldo (ingresos − gastos)", forma: "linea" },
+          ]} />
+          <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 12, color: C.muted }}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Muestra color={C.muted} forma="linea" />Real / pipeline</span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Muestra color={C.muted} forma="punteada" />Proyección</span>
           </div>
         </div>
 
         {/* ── Gráfico Recharts ── */}
-        <div style={{ width: "100%", height: 320 }}>
+        <div style={{ width: "100%", height: 340 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={chartData} margin={{ top: 24, right: 24, left: 8, bottom: 8 }}>
+            <ComposedChart data={chartData} margin={{ top: 28, right: 16, left: 0, bottom: 4 }}>
               <defs>
                 <linearGradient id="saldoGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%"                  stopColor="#2E7D32" stopOpacity="0.28" />
-                  <stop offset={`${zeroPct}%`}       stopColor="#2E7D32" stopOpacity="0.05" />
-                  <stop offset={`${zeroPct}%`}       stopColor="#C62828" stopOpacity="0.05" />
-                  <stop offset="100%"                stopColor="#C62828" stopOpacity="0.28" />
+                  <stop offset="0%"                  stopColor="#1FA055" stopOpacity="0.16" />
+                  <stop offset={`${zeroPct}%`}       stopColor="#1FA055" stopOpacity="0.03" />
+                  <stop offset={`${zeroPct}%`}       stopColor="#D93A30" stopOpacity="0.03" />
+                  <stop offset="100%"                stopColor="#D93A30" stopOpacity="0.16" />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F0F2F0" vertical={false} />
-              <XAxis dataKey="fecha" tickFormatter={xTickFormatter} tick={{ fontSize: 10, fill: "#6B7A72" }} interval="preserveStartEnd" minTickGap={40} />
-              <YAxis tickFormatter={fmtM} tick={{ fontSize: 10, fill: "#6B7A72" }} width={68} domain={[yMin, yMax]} />
-              <Tooltip content={<CashflowTooltip />} cursor={{ stroke: "#9CA89F", strokeWidth: 1, strokeDasharray: "3 3" }} />
-              <ReferenceLine y={0} stroke="#9CA89F" strokeDasharray="4 3" />
+              <CartesianGrid {...CUADRICULA} />
+              <XAxis dataKey="fecha" tickFormatter={xTickFormatter} {...EJE_X} interval="preserveStartEnd" minTickGap={48} />
+              <YAxis tickFormatter={fmtCorto} {...EJE_Y} width={66} domain={[yMin, yMax]} />
+              <Tooltip content={<CashflowTooltip />} cursor={{ stroke: "#B8C1BC", strokeWidth: 1 }} />
+              <ReferenceLine y={0} stroke="#B8C1BC" />
               {todayInRange && (
-                <ReferenceLine x={todayStr} stroke="#132019" strokeDasharray="3 3" strokeWidth={1.2}
-                  label={{ value: "hoy", position: "top", fill: "#132019", fontSize: 11, fontWeight: 700 }} />
+                <ReferenceLine x={todayStr} stroke={C.text} strokeOpacity={0.45} strokeWidth={1}
+                  label={{ value: "Hoy", position: "top", fill: C.text, fontSize: 11, fontWeight: 600 }} />
               )}
               <Area type="monotone" dataKey="saldo" stroke="none" fill="url(#saldoGrad)" connectNulls isAnimationActive={false} />
-              <Line type="monotone" dataKey="cumOutReal" stroke="#C62828" strokeWidth={2}   dot={false} connectNulls={false} name="Gastos acum." isAnimationActive={false} />
-              <Line type="monotone" dataKey="cumOutProj" stroke="#C62828" strokeWidth={2}   strokeDasharray="6 4" dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
-              <Line type="monotone" dataKey="cumInReal"  stroke="#2E7D32" strokeWidth={2}   dot={false} connectNulls={false} name="Ingresos acum." isAnimationActive={false} />
-              <Line type="monotone" dataKey="cumInProj"  stroke="#2E7D32" strokeWidth={2}   strokeDasharray="6 4" dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
-              <Line type="monotone" dataKey="saldoReal"  stroke="#1565C0" strokeWidth={2.6} dot={false} connectNulls={false} name="Saldo" isAnimationActive={false} />
-              <Line type="monotone" dataKey="saldoProj"  stroke="#1565C0" strokeWidth={2.6} strokeDasharray="6 4" dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
+              <Line type="monotone" dataKey="cumOutReal" stroke={COLOR_GAS_ACUM} strokeWidth={2}   dot={false} connectNulls={false} name="Gastos acum." isAnimationActive={false} />
+              <Line type="monotone" dataKey="cumOutProj" stroke={COLOR_GAS_ACUM} strokeWidth={2}   strokeDasharray="5 4" strokeOpacity={0.85} dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
+              <Line type="monotone" dataKey="cumInReal"  stroke={COLOR_ING_ACUM} strokeWidth={2}   dot={false} connectNulls={false} name="Ingresos acum." isAnimationActive={false} />
+              <Line type="monotone" dataKey="cumInProj"  stroke={COLOR_ING_ACUM} strokeWidth={2}   strokeDasharray="5 4" strokeOpacity={0.85} dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
+              <Line type="monotone" dataKey="saldoReal"  stroke={COLOR_SALDO} strokeWidth={2.5} dot={false} connectNulls={false} name="Saldo" isAnimationActive={false} />
+              <Line type="monotone" dataKey="saldoProj"  stroke={COLOR_SALDO} strokeWidth={2.5} strokeDasharray="5 4" strokeOpacity={0.85} dot={false} connectNulls={false} legendType="none" isAnimationActive={false} />
               {peInRange && (
-                <ReferenceDot x={breakEven} y={0} r={8} fill="#74B72E" stroke="#FFFFFF" strokeWidth={2.5}
-                  label={{ value: `⚖ PE ${fmtDateShort(breakEven)}`, position: "top", fill: "#0F5C2E", fontSize: 11, fontWeight: 700 }} />
+                <ReferenceDot x={breakEven} y={0} r={6} fill={C.green} stroke="#FFFFFF" strokeWidth={2}
+                  label={{ value: `Equilibrio · ${fmtDateShort(breakEven)}`, position: "top", fill: C.greenStrong, fontSize: 11, fontWeight: 600 }} />
               )}
             </ComposedChart>
           </ResponsiveContainer>
@@ -5154,62 +5338,53 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
               isPE: peMonth === mKey,
             };
           });
+          const thM = { padding: "10px 14px", fontSize: 12, fontWeight: 500, color: C.muted, background: C.head, borderBottom: `1px solid ${C.border}`, whiteSpace: "nowrap", textAlign: "right" };
+          const pill = (t, texto) => <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 8px 2px 7px", borderRadius: 999, fontSize: 12, fontWeight: 500, background: t.bg, color: t.color }}><span style={{ width: 6, height: 6, borderRadius: "50%", background: t.dot }} />{texto}</span>;
 
           return (
-            <div style={{ marginTop: 18 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
+            <div style={{ marginTop: 22 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
                 <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: "#132019" }}>📋 Resumen mensual del flujo</div>
-                  <div style={{ fontSize: 11, color: "#6B7A72", marginTop: 2 }}>Cobros, pagos y saldo de cada mes — datos reales y proyectados</div>
-                </div>
-                <div style={{ display: "flex", gap: 10, fontSize: 11, color: "#6B7A72", flexWrap: "wrap" }}>
-                  <span>◀ Mes actual</span>
-                  <span style={{ color: "#0F5C2E", fontWeight: 600 }}>⚖ Mes del PE</span>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: C.text }}>Resumen mensual del flujo</div>
+                  <div style={{ fontSize: 12.5, color: C.muted, marginTop: 3 }}>Cobros, pagos y saldo de cada mes · datos reales y proyectados</div>
                 </div>
               </div>
-              <div style={{ overflowX: "auto", border: "1px solid #E2E8E3", borderRadius: 12 }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 540 }}>
+              <div style={{ overflowX: "auto", border: `1px solid ${C.border}`, borderRadius: 10 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 560 }}>
                   <thead>
-                    <tr style={{ background: "#F5F7F4" }}>
-                      <th style={{ padding: "10px 14px", textAlign: "left", fontWeight: 700, color: "#3a4a40", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap" }}>Mes</th>
-                      <th style={{ padding: "10px 14px", textAlign: "right", fontWeight: 700, color: "#3a4a40", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap" }}>Cobros</th>
-                      <th style={{ padding: "10px 14px", textAlign: "right", fontWeight: 700, color: "#3a4a40", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap" }}>Pagos</th>
-                      <th style={{ padding: "10px 14px", textAlign: "right", fontWeight: 700, color: "#3a4a40", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap" }}>Neto del mes</th>
-                      <th style={{ padding: "10px 14px", textAlign: "right", fontWeight: 700, color: "#3a4a40", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap" }}>Saldo acumulado</th>
-                      <th style={{ padding: "10px 14px", textAlign: "left", fontWeight: 700, color: "#3a4a40", borderBottom: "1px solid #E2E8E3", whiteSpace: "nowrap" }}>Estado</th>
+                    <tr>
+                      <th style={{ ...thM, textAlign: "left" }}>Mes</th>
+                      <th style={thM}>Cobros</th>
+                      <th style={thM}>Pagos</th>
+                      <th style={thM}>Neto del mes</th>
+                      <th style={thM}>Saldo acumulado</th>
+                      <th style={{ ...thM, textAlign: "left" }}>Estado</th>
                     </tr>
                   </thead>
                   <tbody>
                     {rows.map((row, i) => {
-                      const bgRow = row.isPE ? "#F0FAF0" : row.isCurrent ? "#FFFBEB" : row.isFuture ? "#FAFBFA" : "#FFFFFF";
-                      const borderL = row.isPE ? "3px solid #74B72E" : row.isCurrent ? "3px solid #F59E0B" : "3px solid transparent";
+                      const bgRow = row.isPE ? "#F4FAF6" : row.isCurrent ? "#FFFBF3" : "#FFFFFF";
+                      const marca = row.isPE ? `inset 3px 0 0 ${C.green}` : row.isCurrent ? `inset 3px 0 0 ${TONOS.aviso.dot}` : "none";
+                      const borde = i < rows.length - 1 ? `1px solid ${C.borderSoft}` : "none";
+                      const tdM = { padding: "10px 14px", textAlign: "right", borderBottom: borde, whiteSpace: "nowrap", color: row.isFuture ? C.text2 : C.text };
                       return (
-                        <tr key={row.mKey} style={{ background: bgRow, borderLeft: borderL }}>
-                          <td style={{ padding: "10px 14px", fontWeight: row.isCurrent || row.isPE ? 700 : 500, color: "#132019", borderBottom: i < rows.length - 1 ? "1px solid #F0F2F0" : "none", whiteSpace: "nowrap" }}>
+                        <tr key={row.mKey} style={{ background: bgRow, boxShadow: marca }}>
+                          <td style={{ ...tdM, textAlign: "left", fontWeight: row.isCurrent || row.isPE ? 600 : 500 }}>
                             {row.mes}
                           </td>
-                          <td style={{ padding: "10px 14px", textAlign: "right", color: "#0F5C2E", fontWeight: 600, borderBottom: i < rows.length - 1 ? "1px solid #F0F2F0" : "none", whiteSpace: "nowrap" }}>
-                            {row.ingresos > 0 ? fmtM(row.ingresos) : "—"}
+                          <td style={tdM}>{row.ingresos > 0 ? fmtM(row.ingresos) : <span style={{ color: C.faint }}>—</span>}</td>
+                          <td style={tdM}>{row.gastos > 0 ? fmtM(row.gastos) : <span style={{ color: C.faint }}>—</span>}</td>
+                          <td style={{ ...tdM, fontWeight: 600, color: row.neto >= 0 ? C.greenStrong : "#B42318" }}>
+                            {row.neto >= 0 ? "+" : ""}{fmtSignoM(row.neto)}
                           </td>
-                          <td style={{ padding: "10px 14px", textAlign: "right", color: "#791F1F", fontWeight: 600, borderBottom: i < rows.length - 1 ? "1px solid #F0F2F0" : "none", whiteSpace: "nowrap" }}>
-                            {row.gastos > 0 ? fmtM(row.gastos) : "—"}
+                          <td style={{ ...tdM, fontWeight: 600, color: row.saldoFin >= 0 ? C.text : "#B42318" }}>
+                            {fmtSignoM(row.saldoFin)}
                           </td>
-                          <td style={{ padding: "10px 14px", textAlign: "right", color: row.neto >= 0 ? "#0F5C2E" : "#C62828", fontWeight: 700, borderBottom: i < rows.length - 1 ? "1px solid #F0F2F0" : "none", whiteSpace: "nowrap" }}>
-                            {row.neto >= 0 ? "+" : ""}{fmtM(row.neto)}
-                          </td>
-                          <td style={{ padding: "10px 14px", textAlign: "right", color: row.saldoFin >= 0 ? "#0F5C2E" : "#C62828", fontWeight: 700, borderBottom: i < rows.length - 1 ? "1px solid #F0F2F0" : "none", whiteSpace: "nowrap" }}>
-                            {fmtM(row.saldoFin)}
-                          </td>
-                          <td style={{ padding: "10px 14px", borderBottom: i < rows.length - 1 ? "1px solid #F0F2F0" : "none", whiteSpace: "nowrap" }}>
-                            {row.isPE ? (
-                              <span style={{ background: "#74B72E", color: "#FFFFFF", padding: "3px 9px", borderRadius: 12, fontSize: 11, fontWeight: 700 }}>⚖ PE</span>
-                            ) : row.isCurrent ? (
-                              <span style={{ background: "#F59E0B", color: "#FFFFFF", padding: "3px 9px", borderRadius: 12, fontSize: 11, fontWeight: 700 }}>◀ Hoy</span>
-                            ) : row.isFuture ? (
-                              <span style={{ background: "#E2E8E3", color: "#3a4a40", padding: "3px 9px", borderRadius: 12, fontSize: 11, fontWeight: 600 }}>Proyectado</span>
-                            ) : (
-                              <span style={{ background: "#DDEEDC", color: "#0F5C2E", padding: "3px 9px", borderRadius: 12, fontSize: 11, fontWeight: 600 }}>Real</span>
-                            )}
+                          <td style={{ ...tdM, textAlign: "left" }}>
+                            {row.isPE ? pill(TONOS.bien, "Equilibrio")
+                              : row.isCurrent ? pill(TONOS.aviso, "Mes actual")
+                              : row.isFuture ? pill(TONOS.neutro, "Proyectado")
+                              : pill(TONOS.info, "Real")}
                           </td>
                         </tr>
                       );
@@ -5222,8 +5397,8 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
         })()}
 
         {/* ── Nota del modelo ── */}
-        <div style={{ fontSize: 11, color: "#6B7A72", marginTop: 12, padding: "10px 14px", background: "#F8F9F8", borderRadius: 8, lineHeight: 1.6 }}>
-          <strong style={{ color: "#3a4a40" }}>Cómo se calcula:</strong> el modelo asume que la operación continúa al ritmo promedio de los últimos {spanDays} días.
+        <div style={{ fontSize: 12, color: C.muted, marginTop: 12, padding: "10px 14px", background: "#F7F9F8", border: `1px solid ${C.borderSoft}`, borderRadius: 8, lineHeight: 1.6 }}>
+          <strong style={{ color: C.text2, fontWeight: 600 }}>Cómo se calcula:</strong> el modelo asume que la operación continúa al ritmo promedio de los últimos {spanDays} días.
           Cada flete sintético se cobra 30 días después del cierre del período (10 o 25). Los gastos diarios sintéticos se asignan en el día que ocurren.
           Saldo inicial $0 al primer evento de la serie.
         </div>
@@ -5231,59 +5406,81 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
     );
   };
 
+  // ── Presentación ──────────────────────────────────────────────────────
+  const tarjeta = { ...cardStyle, padding: "18px 20px", marginBottom: 16 };
+  const tituloT = { fontSize: 15, fontWeight: 600, color: C.text, letterSpacing: "-0.01em" };
+  const subT = { fontSize: 12.5, color: C.muted, marginTop: 3, lineHeight: 1.5 };
+  const opsActivos = (operadores || []).filter(o => o.estatus === "Activo").length;
+  // Utilidad por corte: cifras de apoyo (solo cortes cerrados de los 12 visibles)
+  const cerrados12 = cortesD.filter(m => m.cerrado);
+  const promUtil = cerrados12.length ? cerrados12.reduce((s, m) => s + m.utilNeta, 0) / cerrados12.length : null;
+  const mejorC = cerrados12.reduce((b, m) => !b || m.utilNeta > b.utilNeta ? m : b, null);
+  const peorC  = cerrados12.reduce((b, m) => !b || m.utilNeta < b.utilNeta ? m : b, null);
+  const conPerdida = cerrados12.filter(m => m.utilNeta < 0).length;
+  const deltaFact = ultCorte && antCorte?.ingresos ? ultCorte.ingresos / antCorte.ingresos - 1 : null;
+
   return (
     <div>
       {/* ── Header ── */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
         <div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: "#132019", margin: 0 }}>Dashboard VDL</h1>
-          <p style={{ fontSize: 13, color: "#6B7A72", margin: "4px 0 0" }}>Métricas de flotilla · {periodoLabel}</p>
+          <h1 style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-0.02em", color: C.text, margin: 0 }}>Dashboard VDL</h1>
+          <p style={{ fontSize: 13, color: C.muted, margin: "4px 0 0" }}>Métricas de flotilla · {periodoLabel}</p>
         </div>
-        <div style={{ background: "#DDEEDC", color: "#0F5C2E", padding: "6px 16px", borderRadius: 20, fontSize: 12, fontWeight: 600 }}>
-          {rut.length} rutas · {(operadores || []).filter(o => o.estatus === "Activo").length} ops activos
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {[[rut.length, `ruta${rut.length !== 1 ? "s" : ""} en el período`], [opsActivos, `operador${opsActivos !== 1 ? "es" : ""} activo${opsActivos !== 1 ? "s" : ""}`]].map(([n, t]) => (
+            <span key={t} style={{ display: "inline-flex", alignItems: "baseline", gap: 6, padding: "6px 12px", borderRadius: 999, background: "#FFFFFF", border: `1px solid ${C.border}`, fontSize: 12.5, color: C.muted, boxShadow: SOMBRA }}>
+              <strong style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{n}</strong>{t}
+            </span>
+          ))}
         </div>
       </div>
 
       {/* ── Alertas ── */}
-      <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 20, padding: "18px 22px", marginBottom: 20 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: "#132019" }}>Alertas</div>
-          <div style={{ fontSize: 12, color: "#6B7A72" }}>
-            {alertasD.filter(a => a.nivel === "critica").length} críticas · {alertasD.filter(a => a.nivel === "aviso").length} avisos
+      <div style={tarjeta}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+          <div style={tituloT}>Alertas</div>
+          <div style={{ display: "flex", gap: 6 }}>
+            {[["critica", "críticas", TONOS.critico], ["aviso", "avisos", TONOS.aviso]].map(([nivel, t, tono0]) => {
+              const n = alertasD.filter(a => a.nivel === nivel).length;
+              const tono = n ? tono0 : TONOS.neutro;
+              return (
+                <span key={nivel} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 9px", borderRadius: 999, fontSize: 12, fontWeight: 500, background: tono.bg, color: tono.color }}>
+                  <span style={{ width: 6, height: 6, borderRadius: "50%", background: tono.dot }} />
+                  {n} {t}
+                </span>
+              );
+            })}
           </div>
         </div>
         {alertasD.length === 0
-          ? <div style={{ fontSize: 13, color: C.greenStrong, fontWeight: 600 }}>✓ Sin alertas: todo en orden.</div>
-          : alertasD.slice(0, 5).map(a => (
-            <div key={a.id} style={{ display: "flex", gap: 12, padding: "10px 12px", borderRadius: 12, marginBottom: 6, background: NIVEL_ALERTA[a.nivel].bg, border: `1px solid ${NIVEL_ALERTA[a.nivel].borde}` }}>
-              <span style={{ fontSize: 14, lineHeight: "18px" }}>{NIVEL_ALERTA[a.nivel].icono}</span>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: NIVEL_ALERTA[a.nivel].texto }}>{a.titulo}</div>
-                <div style={{ fontSize: 12, color: "#4A5C52", marginTop: 2 }}>{a.detalle}</div>
+          ? <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, color: C.greenStrong, fontWeight: 500 }}><IconoEstado nivel="bien" />Sin alertas: todo en orden.</div>
+          : <div style={{ display: "grid", gap: 8 }}>
+            {alertasD.slice(0, 5).map(a => (
+              <div key={a.id} style={{ display: "flex", gap: 12, padding: "10px 12px", borderRadius: 10, background: NIVEL_ALERTA[a.nivel].bg, border: `1px solid ${NIVEL_ALERTA[a.nivel].borde}` }}>
+                <span style={{ marginTop: 1 }}><IconoEstado nivel={a.nivel} size={17} /></span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, color: C.text }}>{a.titulo}</div>
+                  <div style={{ fontSize: 12.5, color: C.muted, marginTop: 2, lineHeight: 1.5 }}>{a.detalle}</div>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>}
         {alertasD.length > 0 && (
-          <button onClick={() => irA("alertas")} style={{ marginTop: 6, fontSize: 13, fontWeight: 600, color: C.greenStrong, background: C.greenSoft, border: "1px solid #B7D9B7", borderRadius: 10, padding: "8px 14px", cursor: "pointer" }}>
+          <button onClick={() => irA("alertas")} style={{ ...btnSecundario, marginTop: 12 }}>
             {alertasD.length > 5 ? `Ver las ${alertasD.length} alertas y corregirlas` : "Revisar y corregir en Alertas"}
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
         )}
       </div>
 
       {/* ── PROTAGONISTA: Flujo de caja proyectado · línea de tiempo + tabla mensual ── */}
-      <div style={{
-        background: "linear-gradient(180deg, #FFFFFF 0%, #FAFBFA 100%)",
-        border: "2px solid #0F5C2E",
-        borderRadius: 20,
-        padding: "clamp(16px, 2.5vw, 26px)",
-        marginBottom: 24,
-        boxShadow: "0 4px 24px rgba(15,92,46,0.08)",
-      }}>
+      <div style={{ ...cardStyle, borderTop: `3px solid ${C.green}`, padding: "clamp(16px, 2.5vw, 24px)", marginBottom: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 18, gap: 12, flexWrap: "wrap" }}>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "#0F5C2E", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: 4 }}>Vista CEO · Indicador clave</div>
-            <div style={{ fontSize: "clamp(18px, 2.4vw, 22px)", fontWeight: 800, color: "#132019" }}>Flujo de caja y punto de equilibrio</div>
-            <div style={{ fontSize: 12, color: "#6B7A72", marginTop: 4 }}>
+            <div style={{ ...eyebrow, color: C.green, marginBottom: 6 }}>Vista CEO · Indicador clave</div>
+            <div style={{ fontSize: "clamp(17px, 2.2vw, 20px)", fontWeight: 600, letterSpacing: "-0.02em", color: C.text }}>Flujo de caja y punto de equilibrio</div>
+            <div style={{ fontSize: 12.5, color: C.muted, marginTop: 4 }}>
               Fletes facturados al cierre (día 10 / día 25), cobrados 30 días después · Gastos en su fecha real
             </div>
           </div>
@@ -5293,23 +5490,30 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
 
       {/* ── Último corte cerrado, corte en curso y caja ── */}
       {ultCorte && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14, marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12, marginBottom: 20 }}>
           {[
             { label: `Facturado · ${nombreCorte(ultCorte.corte)}`, valor: fmtEntero(ultCorte.ingresos),
-              sub: antCorte?.ingresos ? `${ultCorte.ingresos >= antCorte.ingresos ? "▲" : "▼"} ${Math.abs(Math.round((ultCorte.ingresos / antCorte.ingresos - 1) * 100))}% vs ${nombreCorte(antCorte.corte)}` : "último corte cerrado" },
+              delta: deltaFact, sub: deltaFact != null ? `vs ${nombreCorte(antCorte.corte)}` : "último corte cerrado" },
             { label: `Gastos · ${nombreCorte(ultCorte.corte)}`, valor: fmtEntero(ultCorte.gastos),
-              sub: `${pctTxt(ultCorte.ingresos ? ultCorte.gastos / ultCorte.ingresos : null)} de lo facturado`, color: ultCorte.gastos > ultCorte.ingresos ? ROJO : undefined },
+              sub: `${pctTxt(ultCorte.ingresos ? ultCorte.gastos / ultCorte.ingresos : null)} de lo facturado`, rojo: ultCorte.gastos > ultCorte.ingresos },
             { label: `Utilidad neta · ${nombreCorte(ultCorte.corte)}`, valor: fmtEntero(ultCorte.utilNeta),
-              sub: `Margen ${pctTxt(ultCorte.margen)}${antCorte ? ` (antes ${pctTxt(antCorte.margen)})` : ""}`, color: ultCorte.utilNeta < 0 ? ROJO : C.greenStrong },
+              sub: `Margen ${pctTxt(ultCorte.margen)}${antCorte ? ` (antes ${pctTxt(antCorte.margen)})` : ""}`, rojo: ultCorte.utilNeta < 0 },
             { label: "Caja hoy (calculada)", valor: fmtEntero(flujoD.caja),
-              sub: `Por cobrar ${fmtEntero(flujoD.porCobrar)} · impuestos del 17 ${fmtEntero(flujoD.impPorPagar)}`, color: flujoD.caja < 0 ? ROJO : undefined },
+              sub: `Por cobrar ${fmtEntero(flujoD.porCobrar)} · impuestos del 17 ${fmtEntero(flujoD.impPorPagar)}`, rojo: flujoD.caja < 0 },
             ...(corteActual ? [{ label: `Corte en curso · ${nombreCorte(corteActual.corte)}`, valor: fmtEntero(corteActual.operado),
               sub: `operado según rutas · facturado ${fmtEntero(corteActual.facturas)} · gastos ${fmtEntero(corteActual.gastos)} · cierra en ${Math.max(0, Math.round((new Date(finCorte(corteActual.corte)) - new Date(hoyD)) / 864e5))} días` }] : []),
           ].map(t => (
-            <div key={t.label} style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 20, padding: "18px 20px", boxShadow: "0 2px 12px rgba(18,32,25,0.05)" }}>
-              <div style={{ fontSize: 12, color: "#6B7A72", fontWeight: 500, marginBottom: 8 }}>{t.label}</div>
-              <div style={{ fontSize: 26, fontWeight: 800, color: t.color || "#132019", lineHeight: 1, marginBottom: 6 }}>{t.valor}</div>
-              <div style={{ fontSize: 11, color: "#6B7A72" }}>{t.sub}</div>
+            <div key={t.label} style={{ ...cardStyle, padding: "16px 18px", minWidth: 0 }}>
+              <div style={{ fontSize: 12.5, color: C.muted, fontWeight: 500, marginBottom: 8, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.label}</div>
+              <div style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.025em", color: t.rojo ? "#B42318" : C.text, lineHeight: 1.1, marginBottom: 8 }}>{t.valor}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 12, color: C.muted, lineHeight: 1.45 }}>
+                {t.delta != null && (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: "1px 7px", borderRadius: 999, fontSize: 12, fontWeight: 600, background: t.delta >= 0 ? TONOS.bien.bg : TONOS.critico.bg, color: t.delta >= 0 ? TONOS.bien.color : TONOS.critico.color }}>
+                    {t.delta >= 0 ? "▲" : "▼"} {Math.abs(Math.round(t.delta * 100))}%
+                  </span>
+                )}
+                <span>{t.sub}</span>
+              </div>
             </div>
           ))}
         </div>
@@ -5317,48 +5521,59 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
 
       {/* ── Utilidad neta por corte ── */}
       {cortesD.length > 0 && (
-        <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 20, padding: "20px 24px", marginBottom: 20 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "#132019" }}>Utilidad neta por corte</div>
-              <div style={{ fontSize: 12, color: "#6B7A72", marginTop: 2 }}>Facturado − gastos − intereses − impuesto · del 26 al 25 · sin IVA. El detalle está en Estado de resultados.</div>
-            </div>
-          </div>
-          <ResponsiveContainer width="100%" height={240}>
-            <ComposedChart data={cortesD} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="#EEF1EE" vertical={false} />
-              <XAxis dataKey="corto" tick={{ fontSize: 11, fill: "#6B7A72" }} tickLine={false} axisLine={{ stroke: "#E2E8E3" }} interval="preserveStartEnd" />
-              <YAxis tickFormatter={fmtCorto} tick={{ fontSize: 11, fill: "#6B7A72" }} tickLine={false} axisLine={false} width={56} />
-              <ReferenceLine y={0} stroke="#9CA89F" />
-              <Tooltip content={<TooltipResultados />} cursor={{ fill: "rgba(19,32,25,0.04)" }} />
-              <Bar dataKey="utilNeta" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false}>
-                {cortesD.map(m => <Cell key={m.corte} fill={m.utilNeta < 0 ? ROJO : COLOR_INGRESOS} fillOpacity={m.enCurso ? 0.4 : 1} />)}
+        <Tarjeta titulo="Utilidad neta por corte" sub="Facturado − gastos − intereses − impuesto · del 26 al 25 · sin IVA. El detalle está en Estado de resultados."
+          derecha={<Leyenda items={[{ color: COLOR_INGRESOS, label: "Utilidad" }, { color: ROJO, label: "Pérdida" }, ...(promUtil != null ? [{ color: C.muted, label: "Promedio", forma: "punteada" }] : [])]} />}
+          pie="La barra clara es el corte en curso (aún faltan facturas).">
+          {cerrados12.length > 0 && (
+            <CifrasApoyo items={[
+              { label: `Último cerrado · ${nombreCorte(ultCorte.corte)}`, valor: fmtEntero(ultCorte.utilNeta), nota: `margen ${pctTxt(ultCorte.margen)}`, color: ultCorte.utilNeta < 0 ? "#B42318" : undefined },
+              { label: "Promedio por corte", valor: fmtEntero(promUtil), nota: `${cerrados12.length} cortes cerrados`, color: promUtil < 0 ? "#B42318" : undefined },
+              { label: "Mayor utilidad", valor: fmtEntero(mejorC.utilNeta), nota: nombreCorte(mejorC.corte), color: mejorC.utilNeta < 0 ? "#B42318" : undefined },
+              { label: "Menor utilidad", valor: fmtEntero(peorC.utilNeta), nota: `${nombreCorte(peorC.corte)}${conPerdida ? ` · ${conPerdida} con pérdida` : ""}`, color: peorC.utilNeta < 0 ? "#B42318" : undefined },
+            ]} />
+          )}
+          <ResponsiveContainer width="100%" height={250}>
+            <ComposedChart data={cortesD} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid {...CUADRICULA} />
+              <XAxis dataKey="corto" {...EJE_X} interval="preserveStartEnd" />
+              <YAxis tickFormatter={fmtCorto} {...EJE_Y} />
+              <ReferenceLine y={0} stroke="#B8C1BC" />
+              {promUtil != null && (
+                <ReferenceLine y={promUtil} stroke={C.muted} strokeDasharray="4 4" strokeWidth={1}
+                  label={{ value: `Promedio ${fmtCorto(promUtil)}`, position: "insideTopLeft", fill: C.muted, fontSize: 11 }} />
+              )}
+              <Tooltip content={<TooltipResultados />} cursor={{ fill: "rgba(17,26,21,0.04)" }} />
+              <Bar dataKey="utilNeta" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
+                {cortesD.map(m => <Cell key={m.corte} fill={m.utilNeta < 0 ? ROJO : COLOR_INGRESOS} fillOpacity={m.enCurso ? 0.35 : 1} />)}
               </Bar>
             </ComposedChart>
           </ResponsiveContainer>
-          <div style={{ fontSize: 11, color: "#6B7A72", marginTop: 6 }}>En rojo, cortes con pérdida. La barra clara es el corte en curso (aún faltan facturas).</div>
-        </div>
+        </Tarjeta>
       )}
 
       {/* ── Top Clientes + Top Operadores ── */}
       {(topClientes.length > 0 || topOperadores.length > 0) && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14, marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16, marginBottom: 16 }}>
           {topClientes.length > 0 && (
-            <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 20, padding: "20px 22px" }}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "#132019", marginBottom: 16 }}>Top clientes por flete</div>
+            <div style={{ ...tarjeta, marginBottom: 0 }}>
+              <div style={{ ...tituloT, marginBottom: 2 }}>Top clientes por flete</div>
+              <div style={{ ...subT, marginBottom: 16 }}>Flete sin IVA del período y su parte del total</div>
               {topClientes.map(([nombre, monto], i) => {
                 const pct = Math.round((monto / topClientes[0][1]) * 100);
                 return (
-                  <div key={nombre} style={{ marginBottom: i < topClientes.length - 1 ? 12 : 0 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ width: 20, height: 20, borderRadius: 6, background: i === 0 ? "#2E7D32" : "#E2E8E3", color: i === 0 ? "#fff" : "#6B7A72", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{i + 1}</span>
-                        <span style={{ fontSize: 13, fontWeight: 600, color: "#132019", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 140 }}>{nombre}</span>
+                  <div key={nombre} style={{ marginBottom: i < topClientes.length - 1 ? 14 : 0 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, marginBottom: 6 }}>
+                      <div style={{ display: "flex", alignItems: "baseline", gap: 10, minWidth: 0 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: C.faint, width: 14, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{i + 1}</span>
+                        <span style={{ fontSize: 13.5, fontWeight: 500, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombre}</span>
                       </div>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: "#2E7D32", flexShrink: 0 }}>{fmtM(monto)}</span>
+                      <span style={{ display: "flex", alignItems: "baseline", gap: 8, flexShrink: 0 }}>
+                        <span style={{ fontSize: 12, color: C.muted }}>{totalFlete && monto > 0 && monto / totalFlete < 0.005 ? "<1%" : pctTxt(totalFlete ? monto / totalFlete : null)}</span>
+                        <span style={{ fontSize: 13.5, fontWeight: 600, color: C.text, fontVariantNumeric: "tabular-nums" }}>{fmtM(monto)}</span>
+                      </span>
                     </div>
-                    <div style={{ height: 5, borderRadius: 3, background: "#F5F7F4", overflow: "hidden" }}>
-                      <div style={{ height: "100%", width: `${pct}%`, background: i === 0 ? "#2E7D32" : "#AACFAA", borderRadius: 3, transition: "width 0.4s" }} />
+                    <div style={{ height: 6, borderRadius: 3, background: "#F1F3F2", overflow: "hidden", marginLeft: 24 }}>
+                      <div style={{ height: "100%", width: `${pct}%`, background: i === 0 ? SERIE.azul : "#9EC5F4", borderRadius: 3, transition: "width 0.4s" }} />
                     </div>
                   </div>
                 );
@@ -5366,21 +5581,25 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
             </div>
           )}
           {topOperadores.length > 0 && (
-            <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 20, padding: "20px 22px" }}>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "#132019", marginBottom: 16 }}>Top operadores por rutas</div>
+            <div style={{ ...tarjeta, marginBottom: 0 }}>
+              <div style={{ ...tituloT, marginBottom: 2 }}>Top operadores por rutas</div>
+              <div style={{ ...subT, marginBottom: 16 }}>Rutas del período y flete que generaron</div>
               {topOperadores.map(([nombre, stats], i) => {
                 const pct = Math.round((stats.rutas / topOperadores[0][1].rutas) * 100);
                 return (
-                  <div key={nombre} style={{ marginBottom: i < topOperadores.length - 1 ? 12 : 0 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ width: 20, height: 20, borderRadius: 6, background: i === 0 ? "#0F5C2E" : "#E2E8E3", color: i === 0 ? "#fff" : "#6B7A72", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{i + 1}</span>
-                        <span style={{ fontSize: 13, fontWeight: 600, color: "#132019", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 130 }}>{nombre}</span>
+                  <div key={nombre} style={{ marginBottom: i < topOperadores.length - 1 ? 14 : 0 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, marginBottom: 6 }}>
+                      <div style={{ display: "flex", alignItems: "baseline", gap: 10, minWidth: 0 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: C.faint, width: 14, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{i + 1}</span>
+                        <span style={{ fontSize: 13.5, fontWeight: 500, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombre}</span>
                       </div>
-                      <span style={{ fontSize: 12, color: "#6B7A72", flexShrink: 0 }}>{stats.rutas} ruta{stats.rutas !== 1 ? "s" : ""} · {fmtM(stats.flete)}</span>
+                      <span style={{ display: "flex", alignItems: "baseline", gap: 8, flexShrink: 0 }}>
+                        <span style={{ fontSize: 12, color: C.muted }}>{fmtM(stats.flete)}</span>
+                        <span style={{ fontSize: 13.5, fontWeight: 600, color: C.text, fontVariantNumeric: "tabular-nums" }}>{stats.rutas} ruta{stats.rutas !== 1 ? "s" : ""}</span>
+                      </span>
                     </div>
-                    <div style={{ height: 5, borderRadius: 3, background: "#F5F7F4", overflow: "hidden" }}>
-                      <div style={{ height: "100%", width: `${pct}%`, background: i === 0 ? "#0F5C2E" : "#AACFAA", borderRadius: 3, transition: "width 0.4s" }} />
+                    <div style={{ height: 6, borderRadius: 3, background: "#F1F3F2", overflow: "hidden", marginLeft: 24 }}>
+                      <div style={{ height: "100%", width: `${pct}%`, background: i === 0 ? SERIE.azul : "#9EC5F4", borderRadius: 3, transition: "width 0.4s" }} />
                     </div>
                   </div>
                 );
@@ -5392,51 +5611,66 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
 
       {/* ── Distribución gastos por tipo ── */}
       {gasXTipoArr.length > 0 && (
-        <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 20, padding: "20px 22px", marginBottom: 20 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: "#132019", marginBottom: 14 }}>Distribución de gastos por tipo</div>
-          <div style={{ display: "flex", height: 36, borderRadius: 10, overflow: "hidden", marginBottom: 14 }}>
-            {gasXTipoArr.map(([tipo, monto], i) => {
-              const pct = Math.round((monto / totalGas) * 100);
+        <div style={tarjeta}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+            <div>
+              <div style={tituloT}>Distribución de gastos por tipo</div>
+              <div style={subT}>{gasXTipoArr.length} tipos · cada tipo conserva su color en toda la app</div>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: 12, color: C.muted }}>Total</div>
+              <div style={{ fontSize: 16, fontWeight: 600, color: C.text, letterSpacing: "-0.01em" }}>{fmt(totalGas)}</div>
+            </div>
+          </div>
+          {/* Proporción: una barra delgada con 2px de separación entre tipos */}
+          <div style={{ display: "flex", gap: 2, height: 10, borderRadius: 4, overflow: "hidden", marginBottom: 16 }}>
+            {gasXTipoArr.map(([tipo, monto]) => (
+              <div key={tipo} title={`${tipo}: ${fmt(monto)}`} style={{ width: `${totalGas ? (monto / totalGas) * 100 : 0}%`, background: COLOR_TIPO_GASTO[tipo] || GRIS_SERIE, transition: "width 0.3s" }} />
+            ))}
+          </div>
+          {/* Una sola cuadrícula: todas las barras comparten el mismo largo de escala */}
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 200px) minmax(40px, 1fr) auto auto", alignItems: "center" }}>
+            {gasXTipoArr.map(([tipo, monto]) => {
+              const pct = totalGas ? monto / totalGas : 0;
+              // Sin separación entre columnas para que la línea inferior sea continua; el espacio va como relleno
+              const celda = { padding: "8px 12px 8px 0", borderBottom: `1px solid ${C.borderSoft}`, alignSelf: "stretch", display: "flex", alignItems: "center" };
               return (
-                <div key={tipo} style={{
-                  width: `${pct}%`, minWidth: pct > 4 ? "auto" : 0,
-                  background: DIST_COLORS[i % DIST_COLORS.length],
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 11, fontWeight: 700, color: "#fff",
-                  transition: "width 0.3s",
-                }}>
-                  {pct > 8 ? `${pct}%` : ""}
-                </div>
+                <React.Fragment key={tipo}>
+                  <span style={{ ...celda, gap: 8, fontSize: 13, color: C.text, minWidth: 0 }}>
+                    <Muestra color={COLOR_TIPO_GASTO[tipo] || GRIS_SERIE} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tipo}</span>
+                  </span>
+                  <span style={celda}>
+                    <span style={{ flex: 1, height: 6, borderRadius: 3, background: "#F1F3F2", overflow: "hidden" }}>
+                      <span style={{ display: "block", height: "100%", width: `${(monto / gasXTipoArr[0][1]) * 100}%`, background: COLOR_TIPO_GASTO[tipo] || GRIS_SERIE, borderRadius: 3 }} />
+                    </span>
+                  </span>
+                  <span style={{ ...celda, justifyContent: "flex-end", fontSize: 12.5, color: C.muted, fontVariantNumeric: "tabular-nums" }}>{pct > 0 && pct < 0.005 ? "<1%" : `${Math.round(pct * 100)}%`}</span>
+                  <span style={{ ...celda, paddingRight: 0, justifyContent: "flex-end", fontSize: 13, fontWeight: 600, color: C.text, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fmt(monto)}</span>
+                </React.Fragment>
               );
             })}
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px" }}>
-            {gasXTipoArr.map(([tipo, monto], i) => (
-              <div key={tipo} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12 }}>
-                <span style={{ width: 10, height: 10, borderRadius: 3, background: DIST_COLORS[i % DIST_COLORS.length], display: "inline-block", flexShrink: 0 }} />
-                <span style={{ color: "#6B7A72" }}>{tipo}:</span>
-                <span style={{ fontWeight: 700, color: "#132019" }}>{fmt(monto)}</span>
-                <span style={{ color: "#6B7A72" }}>({Math.round((monto / totalGas) * 100)}%)</span>
-              </div>
-            ))}
           </div>
         </div>
       )}
 
       {/* ── Resumen por tipo de unidad ── */}
-      <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 20, padding: "20px 22px", marginBottom: 20 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: "#132019", marginBottom: 14 }}>Resumen por tipo de unidad</div>
+      <div style={{ ...tarjeta, padding: 0, overflow: "hidden" }}>
+        <div style={{ padding: "18px 20px 14px" }}>
+          <div style={tituloT}>Resumen por tipo de unidad</div>
+          <div style={subT}>Rutas, flete y flotilla de cada tipo en el período</div>
+        </div>
         <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
-              <tr style={{ borderBottom: "1px solid #E2E8E3" }}>
+              <tr>
                 {["Tipo", "Rutas", "Flete total", "Flete prom.", "Operadores", "Propias", "Terceras"].map(h => (
-                  <th key={h} style={{ padding: "8px 12px", textAlign: "left", fontSize: 11, fontWeight: 600, color: "#6B7A72", textTransform: "uppercase", letterSpacing: "0.04em" }}>{h}</th>
+                  <th key={h} style={{ padding: "10px 12px", textAlign: h === "Tipo" ? "left" : "right", fontSize: 12, fontWeight: 500, color: C.muted, background: C.head, borderBottom: `1px solid ${C.border}`, borderTop: `1px solid ${C.border}`, whiteSpace: "nowrap", paddingLeft: h === "Tipo" ? 20 : 12, paddingRight: h === "Terceras" ? 20 : 12 }}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {Object.entries(rutXTipo).sort((a, b) => b[1] - a[1]).map(([tipo, count], i) => {
+              {Object.entries(rutXTipo).sort((a, b) => b[1] - a[1]).map(([tipo, count]) => {
                 const rutasTipo = rut.filter(r => {
                   const u = (unidades || []).find(u => u.economico === r.unidad_id);
                   return (u?.tipo_unidad || "Sin tipo") === tipo;
@@ -5446,20 +5680,21 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
                 const unisTipo = (unidades || []).filter(u => u.tipo_unidad === tipo);
                 const prop = unisTipo.filter(u => u.prop === "Propia").length;
                 const terc = unisTipo.filter(u => u.prop === "Tercera").length;
+                const celda = { padding: "10px 12px", textAlign: "right", borderBottom: `1px solid ${C.borderSoft}`, color: C.text };
                 return (
-                  <tr key={tipo} style={{ borderBottom: "1px solid #E2E8E3", background: i % 2 === 0 ? "#FFFFFF" : "#FAFCFA" }}>
-                    <td style={{ padding: "10px 12px", fontWeight: 600 }}><Chip label={tipo} /></td>
-                    <td style={{ padding: "10px 12px" }}>{count}</td>
-                    <td style={{ padding: "10px 12px", fontWeight: 700, color: "#2E7D32" }}>{fmt(fleteT)}</td>
-                    <td style={{ padding: "10px 12px" }}>{count > 0 ? fmt(fleteT / count) : "—"}</td>
-                    <td style={{ padding: "10px 12px" }}>{opsTipo}</td>
-                    <td style={{ padding: "10px 12px" }}>{prop}</td>
-                    <td style={{ padding: "10px 12px" }}>{terc}</td>
+                  <tr key={tipo}>
+                    <td style={{ ...celda, textAlign: "left", paddingLeft: 20 }}><Chip label={tipo} /></td>
+                    <td style={celda}>{count}</td>
+                    <td style={{ ...celda, fontWeight: 600 }}>{fmt(fleteT)}</td>
+                    <td style={celda}>{count > 0 ? fmt(fleteT / count) : "—"}</td>
+                    <td style={celda}>{opsTipo}</td>
+                    <td style={celda}>{prop}</td>
+                    <td style={{ ...celda, paddingRight: 20 }}>{terc}</td>
                   </tr>
                 );
               })}
               {Object.keys(rutXTipo).length === 0 && (
-                <tr><td colSpan={7} style={{ padding: "24px", textAlign: "center", color: "#6B7A72" }}>Sin rutas en este período</td></tr>
+                <tr><td colSpan={7} style={{ padding: "28px", textAlign: "center", color: C.muted }}>Sin rutas en este período</td></tr>
               )}
             </tbody>
           </table>
@@ -5467,21 +5702,30 @@ function ModDashboard({ ingresos, gastos, rutas, operadores, unidades, clientes,
       </div>
 
       {/* ── Estatus ingresos + gastos ── */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 14 }}>
-        <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 20, padding: "20px 22px" }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: "#132019", marginBottom: 14 }}>Ingresos por estatus</div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16 }}>
+        <div style={{ ...tarjeta, marginBottom: 0 }}>
+          <div style={{ ...tituloT, marginBottom: 2 }}>Ingresos por estatus</div>
+          <div style={{ ...subT, marginBottom: 14 }}>Facturas del período · {ing.length} en total</div>
+          <BarraEstatus partes={[
+            { label: "Pagadas", n: ingPagados, color: TONOS.bien.dot }, { label: "Activas", n: ingActivos, color: TONOS.info.dot },
+            { label: "Pendientes", n: ingPending, color: TONOS.aviso.dot }, { label: "Vencidas", n: ingVencidos, color: TONOS.critico.dot },
+          ]} />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 10 }}>
-            <MiniKpi label="Pagadas"    value={ingPagados} sub="facturas" color="#1B5E20" />
-            <MiniKpi label="Activas"    value={ingActivos} sub="facturas" color="#2E7D32" />
-            <MiniKpi label="Pendientes" value={ingPending}  sub="facturas" color="#E65100" />
-            <MiniKpi label="Vencidas"   value={ingVencidos} sub="facturas" color="#C62828" />
+            <MiniKpi label="Pagadas"    value={ingPagados} sub="facturas" color={TONOS.bien.dot} />
+            <MiniKpi label="Activas"    value={ingActivos} sub="facturas" color={TONOS.info.dot} />
+            <MiniKpi label="Pendientes" value={ingPending}  sub="facturas" color={TONOS.aviso.dot} />
+            <MiniKpi label="Vencidas"   value={ingVencidos} sub="facturas" color={ingVencidos ? ROJO : TONOS.critico.dot} />
           </div>
         </div>
-        <div style={{ background: "#FFFFFF", border: "1px solid #E2E8E3", borderRadius: 20, padding: "20px 22px" }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: "#132019", marginBottom: 14 }}>Gastos — estatus de pago</div>
+        <div style={{ ...tarjeta, marginBottom: 0 }}>
+          <div style={{ ...tituloT, marginBottom: 2 }}>Gastos · estatus de pago</div>
+          <div style={{ ...subT, marginBottom: 14 }}>Registros del período · {gas.length} en total</div>
+          <BarraEstatus partes={[
+            { label: "Pagados", n: gasPagados, color: TONOS.bien.dot }, { label: "Por pagar", n: gasPorPagar, color: TONOS.aviso.dot },
+          ]} />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 10 }}>
-            <MiniKpi label="Pagados"    value={gasPagados}  sub="registros" color="#2E7D32" />
-            <MiniKpi label="Por pagar"  value={gasPorPagar} sub="registros" color="#B45309" />
+            <MiniKpi label="Pagados"    value={gasPagados}  sub="registros" color={TONOS.bien.dot} />
+            <MiniKpi label="Por pagar"  value={gasPorPagar} sub="registros" color={TONOS.aviso.dot} />
           </div>
         </div>
       </div>
@@ -5506,16 +5750,19 @@ function useIsMobile(breakpoint = 768) {
 // ─── ROOT COMPONENT ───────────────────────────────────────────────────────
 export default function VDLModulos({ onLogout, usuario, onUsuario }) {
   const nombreUsuario = usuario ? (usuario.nombre || usuario.email.split("@")[0]) : "";
-  const iniciales = nombreUsuario.split(/[\s.]+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join("");
+  const iniciales = nombreUsuario.split(/[\s.]+/).map(p => p.replace(/[^\p{L}\d]/gu, "")).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join("");
   const [mod, setMod] = useState("dashboard");
   // Ir a un módulo; con ids, el módulo muestra solo esos registros (se llega desde una alerta)
   const [foco, setFoco] = useState(null);
   const irA = (modulo, ids, titulo) => { setFoco(ids ? { modulo, ids, titulo } : null); setMod(modulo); };
   const focoDe = (modulo) => foco?.modulo === modulo ? foco : null;
   const chipUsuario = (oscuro) => usuario && (
-    <button onClick={() => irA("cuenta")} title={`${usuario.email} · Mi cuenta`} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, padding: "4px 12px 4px 4px", borderRadius: 20, border: oscuro ? "1px solid rgba(255,255,255,0.18)" : `1px solid ${C.border}`, background: oscuro ? "rgba(255,255,255,0.08)" : "#FFFFFF", cursor: "pointer", maxWidth: oscuro ? 150 : 240 }}>
-      <span style={{ width: 28, height: 28, borderRadius: "50%", background: oscuro ? C.lime : C.greenStrong, color: "#fff", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{iniciales}</span>
-      <span style={{ fontSize: 13, fontWeight: 600, color: oscuro ? "#fff" : C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreUsuario}</span>
+    <button onClick={() => irA("cuenta")} title={`${usuario.email} · Mi cuenta`} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, padding: "3px 12px 3px 3px", borderRadius: 999, border: oscuro ? "1px solid rgba(255,255,255,0.16)" : `1px solid ${C.border}`, background: oscuro ? "rgba(255,255,255,0.06)" : "#FFFFFF", cursor: "pointer", maxWidth: oscuro ? 150 : 260, boxShadow: oscuro ? "none" : "0 1px 0 rgba(16,24,20,0.03)" }}>
+      <span style={{ width: 28, height: 28, borderRadius: "50%", background: oscuro ? C.lime : `linear-gradient(135deg, ${C.green}, ${C.greenStrong})`, color: "#fff", fontSize: 11, fontWeight: 600, letterSpacing: "0.02em", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{iniciales}</span>
+      <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", minWidth: 0, lineHeight: 1.2 }}>
+        <span style={{ fontSize: 13, fontWeight: 500, color: oscuro ? "#fff" : C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{nombreUsuario}</span>
+        {!oscuro && <span style={{ fontSize: 11, color: C.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 200 }}>{usuario.email}</span>}
+      </span>
     </button>
   );
   const [desde, setDesde] = useState("");
@@ -5656,33 +5903,37 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
   // Sidebar visible en desktop, drawer en móvil
   const sidebarVisible = !isMobile || navOpen;
 
+  const grupoActual = NAV_GROUPS.find(g => g.ids.includes(mod))?.label || "";
+  const grupoTitulo = grupoActual.charAt(0) + grupoActual.slice(1).toLowerCase();
+  const pad0 = "clamp(14px, 3vw, 32px)";
+
   return (
-    <main style={{ height: "100vh", overflow: "hidden", background: C.bg, display: "flex", fontFamily: "'Inter', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", position: "relative" }}>
+    <main style={{ height: "100vh", overflow: "hidden", background: C.bg, display: "flex", fontFamily: "var(--font-sans)", color: C.text, position: "relative" }}>
       {/* TOPBAR móvil */}
       {isMobile && (
         <div style={{
           position: "fixed", top: 0, left: 0, right: 0, height: 56, zIndex: 50,
           background: C.sidebar, color: "#fff",
           display: "flex", alignItems: "center", justifyContent: "space-between",
-          padding: "0 14px", boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+          padding: "0 12px", borderBottom: "1px solid rgba(255,255,255,0.06)",
         }}>
           <button
             onClick={() => setNavOpen(o => !o)}
             aria-label="Menú"
             style={{
-              width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center",
-              background: "rgba(255,255,255,0.08)", border: "none", borderRadius: 8, cursor: "pointer", color: "#fff",
+              width: 38, height: 38, display: "flex", alignItems: "center", justifyContent: "center",
+              background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 8, cursor: "pointer", color: "#fff",
             }}
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d={navOpen ? "M6 6L18 18M6 18L18 6" : "M3 6h18M3 12h18M3 18h18"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path d={navOpen ? "M6 6L18 18M6 18L18 6" : "M4 7h16M4 12h16M4 17h16"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
           </button>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <img src={LOGO_SRC} alt="VDL" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover", border: "1.5px solid rgba(116,183,46,0.5)" }} />
-            <div style={{ fontSize: 14, fontWeight: 800, color: "#fff" }}>Verde Diseño</div>
+            <img src={LOGO_SRC} alt="VDL" style={{ width: 30, height: 30, borderRadius: "50%", objectFit: "cover", boxShadow: "0 0 0 1.5px rgba(116,183,46,0.45)" }} />
+            <div style={{ fontSize: 14, fontWeight: 600, letterSpacing: "-0.01em", color: "#fff" }}>Verde Diseño</div>
           </div>
-          {chipUsuario(true) || <div style={{ width: 40 }} />}
+          {chipUsuario(true) || <div style={{ width: 38 }} />}
         </div>
       )}
 
@@ -5690,41 +5941,42 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
       {isMobile && navOpen && (
         <div
           onClick={() => setNavOpen(false)}
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 60 }}
+          style={{ position: "fixed", inset: 0, background: "rgba(11,23,18,0.5)", backdropFilter: "blur(2px)", zIndex: 60 }}
         />
       )}
 
       {/* SIDEBAR */}
       {sidebarVisible && (
         <aside style={{
-          width: isMobile ? 260 : 230,
+          width: isMobile ? 264 : 240,
           height: "100vh", flexShrink: 0, background: C.sidebar, color: "#fff",
           display: "flex", flexDirection: "column",
           position: isMobile ? "fixed" : "relative",
           top: 0, left: 0, zIndex: 70,
-          boxShadow: isMobile ? "2px 0 16px rgba(0,0,0,0.25)" : "none",
+          borderRight: "1px solid rgba(255,255,255,0.04)",
+          boxShadow: isMobile ? "8px 0 32px rgba(0,0,0,0.3)" : "none",
         }}>
-          <div style={{ padding: "16px 14px 14px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ padding: "18px 16px 16px", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
               <img
                 src={LOGO_SRC}
                 alt="VDL Logo"
                 style={{
-                  width: 46, height: 46, borderRadius: "50%",
+                  width: 40, height: 40, borderRadius: 10,
                   objectFit: "cover", flexShrink: 0,
-                  border: "2px solid rgba(116,183,46,0.5)",
+                  boxShadow: "0 0 0 1px rgba(255,255,255,0.12)",
                 }}
               />
-              <div>
-                <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: "-0.02em", color: "#fff", lineHeight: 1.1 }}>Verde Diseño</div>
-                <div style={{ fontSize: 10, color: "rgba(255,255,255,0.45)", letterSpacing: "0.1em", textTransform: "uppercase" }}>Logistic</div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-0.015em", color: "#fff", lineHeight: 1.2 }}>Verde Diseño</div>
+                <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.45)", marginTop: 2 }}>Logistic · Control financiero</div>
               </div>
             </div>
           </div>
-          <nav style={{ padding: "12px 0", flex: 1, overflowY: "auto" }}>
+          <nav style={{ padding: "10px 0 12px", flex: 1, overflowY: "auto" }}>
             {NAV_GROUPS.map(group => (
-              <div key={group.label} style={{ marginBottom: 6 }}>
-                <div style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: "0.16em", color: "rgba(255,255,255,0.25)", padding: "8px 20px 4px" }}>
+              <div key={group.label} style={{ marginBottom: 8 }}>
+                <div style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: "0.09em", color: "rgba(255,255,255,0.32)", padding: "10px 18px 6px" }}>
                   {group.label}
                 </div>
                 {group.ids.map(id => (
@@ -5734,30 +5986,36 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
               </div>
             ))}
           </nav>
-          <div style={{ padding: "12px 16px", borderTop: "1px solid rgba(255,255,255,0.08)", display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)" }}>VDL · Control Financiero</div>
-            {usuario && (
-              <div title={usuario.email} style={{ fontSize: 12, color: "rgba(255,255,255,0.75)", fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                👤 {nombreUsuario}
-              </div>
-            )}
-            {onLogout && (
-              <button
-                onClick={onLogout}
-                style={{
-                  width: "100%", padding: "8px 0",
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.12)",
-                  borderRadius: 7, color: "rgba(255,255,255,0.55)",
-                  fontSize: 12, fontWeight: 600, cursor: "pointer",
-                  letterSpacing: 0.2, transition: "background 0.2s, color 0.2s",
-                }}
-                onMouseEnter={e => { e.target.style.background = "rgba(198,40,40,0.25)"; e.target.style.color = "#ff8a8a"; }}
-                onMouseLeave={e => { e.target.style.background = "rgba(255,255,255,0.06)"; e.target.style.color = "rgba(255,255,255,0.55)"; }}
-              >
-                Cerrar sesión
-              </button>
-            )}
+          <div style={{ padding: "12px 12px 14px", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 6px" }}>
+              {usuario && (
+                <button onClick={() => { irA("cuenta"); if (isMobile) setNavOpen(false); }} title={`${usuario.email} · Mi cuenta`} style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0, background: "transparent", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
+                  <span style={{ width: 32, height: 32, borderRadius: "50%", background: "rgba(116,183,46,0.18)", color: "#BFE39A", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, boxShadow: "inset 0 0 0 1px rgba(116,183,46,0.35)" }}>{iniciales}</span>
+                  <span style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.25 }}>
+                    <span style={{ fontSize: 13, fontWeight: 500, color: "rgba(255,255,255,0.9)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombreUsuario}</span>
+                    <span style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{usuario.email}</span>
+                  </span>
+                </button>
+              )}
+              {onLogout && (
+                <button
+                  onClick={onLogout}
+                  title="Cerrar sesión"
+                  aria-label="Cerrar sesión"
+                  style={{
+                    width: 32, height: 32, flexShrink: 0, marginLeft: "auto",
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    background: "rgba(255,255,255,0.04)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    borderRadius: 8, color: "rgba(255,255,255,0.6)", cursor: "pointer",
+                  }}
+                  onMouseEnter={e => { e.currentTarget.style.background = "rgba(217,58,48,0.18)"; e.currentTarget.style.color = "#FF9B92"; e.currentTarget.style.borderColor = "rgba(217,58,48,0.35)"; }}
+                  onMouseLeave={e => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.color = "rgba(255,255,255,0.6)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)"; }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M6 2.5H4A1.5 1.5 0 0 0 2.5 4v8A1.5 1.5 0 0 0 4 13.5h2M10.5 11 13.5 8l-3-3M13.5 8H6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                </button>
+              )}
+            </div>
           </div>
         </aside>
       )}
@@ -5766,18 +6024,23 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
       <section style={{ flex: 1, minWidth: 0, height: "100vh", overflowY: "auto", display: "flex", flexDirection: "column", paddingTop: isMobile ? 56 : 0 }}>
         {/* Barra fija: módulo actual y quién está conectado, siempre visible al hacer scroll */}
         {!isMobile && (
-          <div style={{ position: "sticky", top: 0, zIndex: 40, flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "8px clamp(12px, 3vw, 28px)", background: "rgba(255,255,255,0.96)", backdropFilter: "blur(6px)", borderBottom: `1px solid ${C.border}` }}>
-            <span style={{ fontSize: 13, fontWeight: 700, color: C.text }}>{MOD_META[mod].title}</span>
+          <div style={{ position: "sticky", top: 0, zIndex: 40, flexShrink: 0, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, height: 56, padding: `0 ${pad0}`, background: "rgba(255,255,255,0.9)", backdropFilter: "saturate(1.4) blur(8px)", borderBottom: `1px solid ${C.border}` }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, minWidth: 0 }}>
+              <span style={{ color: C.muted }}>{grupoTitulo}</span>
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ color: C.faint, flexShrink: 0 }}><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
+              <span style={{ fontWeight: 600, color: C.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{MOD_META[mod].title}</span>
+            </div>
             {chipUsuario(false)}
           </div>
         )}
         {/* KPIs — 6 métricas claras: Cobrado / Fletes / Gastos × (con IVA · sin IVA) */}
-        <div style={{ padding: "16px clamp(12px, 3vw, 28px) 0" }}>
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-            gap: 10, marginBottom: 16,
-          }}>
+        <div style={{ padding: `20px ${pad0} 0` }}>
+          <div style={{ ...cardStyle, overflow: "hidden", marginBottom: 14 }}>
+            <div style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(165px, 1fr))",
+              marginRight: -1, marginBottom: -1,
+            }}>
             <KpiCard
               label="Cobrado con IVA"
               value={fmt(kpi.ingPagConIVA)}
@@ -5820,6 +6083,7 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
               badge="Salió del banco"
               badgeType="down"
             />
+            </div>
           </div>
         </div>
 
@@ -5854,40 +6118,44 @@ export default function VDLModulos({ onLogout, usuario, onUsuario }) {
               setHasta(fmt0(last));
             }},
           ];
+          const fechaLarga = s => s ? new Date(s + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" }) : "";
           return (
-            <div style={{ padding: "10px clamp(12px, 3vw, 28px)", borderTop: "1px solid #E2E8E3", borderBottom: `2px solid ${activo ? "#74B72E" : "#E2E8E3"}`, background: activo ? "#F0FAF0" : "#F7F9F7", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              {/* Ícono + label */}
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginRight: 4 }}>
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="1" y="3" width="14" height="12" rx="2" stroke={activo ? "#2E7D32" : C.muted} strokeWidth="1.4"/><path d="M5 1v4M11 1v4M1 7h14" stroke={activo ? "#2E7D32" : C.muted} strokeWidth="1.4" strokeLinecap="round"/></svg>
-                <span style={{ fontSize: 11, fontWeight: 700, color: activo ? "#2E7D32" : C.muted, textTransform: "uppercase", letterSpacing: "0.06em", whiteSpace: "nowrap" }}>Período</span>
+            <div style={{ padding: `0 ${pad0}` }}>
+              <div style={{ ...cardStyle, padding: "10px 12px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", borderColor: activo ? "#B9DCC4" : C.border }}>
+                {/* Ícono + label */}
+                <div style={{ display: "flex", alignItems: "center", gap: 7, marginRight: 2, color: activo ? C.green : C.muted }}>
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="3" width="13" height="11.5" rx="2" stroke="currentColor" strokeWidth="1.4"/><path d="M5 1.5v3M11 1.5v3M1.5 7h13" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+                  <span style={{ fontSize: 13, fontWeight: 500, whiteSpace: "nowrap" }}>Período</span>
+                </div>
+                {/* Date range picker */}
+                <DateRangePicker desde={desde} hasta={hasta} setDesde={setDesde} setHasta={setHasta} />
+                {/* Presets */}
+                <div style={{ display: "flex", gap: 2, flexWrap: "wrap", padding: 2, borderRadius: 8, background: "#F3F5F4", border: `1px solid ${C.border}` }}>
+                  {presets.map(p => (
+                    <button key={p.label} onClick={p.fn} style={{ padding: "4px 10px", borderRadius: 6, fontSize: 12.5, fontWeight: 500, cursor: "pointer", border: "none", background: "transparent", color: C.text2, whiteSpace: "nowrap" }}
+                      onMouseEnter={e => { e.currentTarget.style.background = "#FFFFFF"; e.currentTarget.style.boxShadow = "0 1px 2px rgba(16,24,20,0.08)"; }}
+                      onMouseLeave={e => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.boxShadow = "none"; }}>
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <span style={{ fontSize: 12.5, color: activo ? C.greenStrong : C.muted, marginLeft: "auto", fontWeight: activo ? 500 : 400, whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 6 }}>
+                  {activo && <span style={{ width: 6, height: 6, borderRadius: "50%", background: C.green }} />}
+                  {activo ? `Filtrando ${fechaLarga(desde) || "inicio"} – ${fechaLarga(hasta) || "hoy"}` : "Sin filtro de fecha · mostrando todo"}
+                </span>
               </div>
-              {/* Date range picker */}
-              <DateRangePicker desde={desde} hasta={hasta} setDesde={setDesde} setHasta={setHasta} />
-              {/* Presets */}
-              <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                {presets.map(p => (
-                  <button key={p.label} onClick={p.fn} style={{ padding: "4px 10px", borderRadius: 20, fontSize: 11, fontWeight: 500, cursor: "pointer", border: "1px solid #D1E8D0", background: "#E8F5E8", color: "#1B5E20", whiteSpace: "nowrap" }}
-                    onMouseEnter={e => { e.currentTarget.style.background = "#C8E6C9"; }}
-                    onMouseLeave={e => { e.currentTarget.style.background = "#E8F5E8"; }}>
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              <span style={{ fontSize: 11, color: activo ? "#2E7D32" : C.muted, marginLeft: "auto", fontWeight: activo ? 600 : 400, whiteSpace: "nowrap" }}>
-                {activo ? `${desde || "inicio"} → ${hasta || "hoy"}` : "Sin filtro de fecha · mostrando todo"}
-              </span>
             </div>
           );
         })()}
 
         {/* MODULE HEADER */}
-        <div style={{ padding: "16px clamp(12px, 3vw, 28px)", borderBottom: "1px solid #E2E8E3" }}>
-          <h2 style={{ fontSize: "clamp(20px, 3vw, 28px)", fontWeight: 800, color: C.text, letterSpacing: "-0.02em" }}>{MOD_META[mod].title}</h2>
-          <p style={{ fontSize: 13, color: C.muted, marginTop: 2 }}>{MOD_META[mod].sub}</p>
+        <div style={{ padding: `24px ${pad0} 4px` }}>
+          <h2 style={{ fontSize: "clamp(20px, 2.4vw, 24px)", fontWeight: 600, color: C.text, letterSpacing: "-0.025em", lineHeight: 1.2 }}>{MOD_META[mod].title}</h2>
+          <p style={{ fontSize: 13.5, color: C.muted, marginTop: 4, lineHeight: 1.5 }}>{MOD_META[mod].sub}</p>
         </div>
 
         {/* MODULE CONTENT */}
-        <div style={{ flex: 1, padding: "20px clamp(12px, 3vw, 28px)" }}>
+        <div style={{ flex: 1, padding: `16px ${pad0} 40px` }}>
           {mod === "dashboard"  && <ModDashboard  ingresos={ingresos || []} gastos={gastos || []} rutas={rutas || []} operadores={operadores || []} unidades={unidades || []} clientes={clientes || []} prestamos={prestamos || []} estado={estadoG} flujo={flujoG} alertas={alertasG} irA={irA} desde={desde} hasta={hasta} />}
           {mod === "resultados" && <ModResultados ingresos={ingresos || []} gastos={gastos || []} prestamos={prestamos || []} rutas={rutas || []} maniobras={maniobras || []} movimientos={movimientos || []} movimientosFaltante={movimientosFaltante} reloadMovimientos={reloadMovimientos} desde={desde} hasta={hasta} />}
           {mod === "bitacora"   && <ModBitacora />}
