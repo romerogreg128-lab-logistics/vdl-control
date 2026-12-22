@@ -3807,7 +3807,7 @@ function FlujoCaja({ flujo, movimientos, movimientosFaltante, reloadMovimientos 
         <MiniKpi label="Caja hoy (calculada)" value={fmtEntero(flujo.caja)} sub="con impuestos ya descontados" color={flujo.caja < 0 ? ROJO : C.greenStrong} />
         <MiniKpi label="Por cobrar al cliente" value={fmtEntero(flujo.porCobrar)} sub="facturado sin IVA aún no pagado" />
         <MiniKpi label="Impuestos a pagar el 17" value={fmtEntero(flujo.impPorPagar)} sub="estimado: ISR + IVA de lo cobrado" />
-        <MiniKpi label="Aportado por el dueño" value={fmtEntero(flujo.aportNecesaria + flujo.aportaciones - flujo.retiros)} sub={flujo.aportNecesaria > 0.5 ? `${fmtEntero(flujo.aportNecesaria)} calculado para no quedar en negativo` : "capturado en movimientos"} />
+        <MiniKpi label="Inversión inicial calculada" value={fmtEntero(flujo.aportNecesaria + flujo.aportaciones - flujo.retiros)} sub={flujo.aportNecesaria > 0.5 ? `${fmtEntero(flujo.aportNecesaria)} calculado para no quedar en negativo` : "capturado en movimientos"} />
       </div>
 
       <Tarjeta titulo="Caja vs utilidad acumulada" sub="Al cierre de cada corte · la distancia entre ambas es lo reinvertido en la operación"
